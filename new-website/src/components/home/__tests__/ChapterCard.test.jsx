@@ -7,11 +7,12 @@ vi.mock('framer-motion', async () => {
 })
 
 vi.mock('../../common/ShareButtons', () => ({
-  ShareButton: () => <button>Share</button>,
+  ShareButton: () => <button type="button">Share</button>,
 }))
 
 const mockChapter = {
   id: 1,
+  period: 'genesis',
   title: { zh: '创世区块', en: 'Genesis Block' },
   summary: { zh: '中本聪的故事', en: 'The story of Satoshi' },
   icon: '🔥',
@@ -36,9 +37,10 @@ describe('ChapterCard', () => {
     expect(screen.getAllByText('中本聪的故事').length).toBeGreaterThan(0)
   })
 
-  it('renders year badge', () => {
+  it('renders year badge and chapter number', () => {
     render(<ChapterCard chapter={mockChapter} lang="zh" index={0} />)
     expect(screen.getByText('2009')).toBeInTheDocument()
+    expect(screen.getByText('第 1 章')).toBeInTheDocument()
   })
 
   it('renders reading time', () => {
@@ -51,39 +53,71 @@ describe('ChapterCard', () => {
     expect(screen.getByText('已读')).toBeInTheDocument()
   })
 
-  it('does not show read badge when isRead is false', () => {
+  it('does not show read badge when isRead is false and toggleRead is omitted', () => {
     render(<ChapterCard chapter={mockChapter} lang="zh" index={0} isRead={false} />)
     expect(screen.queryByText('已读')).not.toBeInTheDocument()
   })
 
-  it('calls markAsRead and window.open on click', async () => {
-    const windowOpen = vi.spyOn(window, 'open').mockImplementation(() => {})
+  it('renders a real anchor link and calls markAsRead on click', async () => {
+    const user = userEvent.setup()
     const markAsRead = vi.fn()
 
-    const { container } = render(
+    render(
       <ChapterCard chapter={mockChapter} lang="zh" index={0} markAsRead={markAsRead} />
     )
 
-    container.querySelector('[role="article"]').click()
-    expect(windowOpen).toHaveBeenCalledWith(
-      expect.stringContaining('/zh/ch01.html'),
-      '_blank'
-    )
+    const link = screen.getByRole('link', { name: '创世区块' })
+    expect(link).toHaveAttribute('href', 'https://beihaili.github.io/Stories-about-Bitcoin/zh/ch01.html')
+    expect(link).toHaveAttribute('target', '_blank')
+
+    await user.click(link)
     expect(markAsRead).toHaveBeenCalledWith(1)
-    windowOpen.mockRestore()
   })
 
-  it('opens chapter link on Enter key', async () => {
-    const windowOpen = vi.spyOn(window, 'open').mockImplementation(() => {})
+  it('supports reversible read status toggle without triggering navigation', async () => {
     const user = userEvent.setup()
+    const toggleRead = vi.fn()
+    const markAsRead = vi.fn()
 
-    render(<ChapterCard chapter={mockChapter} lang="zh" index={0} />)
+    render(
+      <ChapterCard
+        chapter={mockChapter}
+        lang="zh"
+        index={0}
+        isRead={true}
+        markAsRead={markAsRead}
+        toggleRead={toggleRead}
+      />
+    )
 
-    const card = screen.getByRole('article')
-    card.focus()
-    await user.keyboard('{Enter}')
-    expect(windowOpen).toHaveBeenCalled()
-    windowOpen.mockRestore()
+    const readBtn = screen.getByRole('button', { name: '已读' })
+    expect(readBtn).toHaveAttribute('aria-pressed', 'true')
+    await user.click(readBtn)
+    expect(toggleRead).toHaveBeenCalledWith(1)
+    expect(markAsRead).not.toHaveBeenCalled()
+  })
+
+  it('supports bookmark toggle independently of chapter link', async () => {
+    const user = userEvent.setup()
+    const toggleBookmark = vi.fn()
+    const markAsRead = vi.fn()
+
+    render(
+      <ChapterCard
+        chapter={mockChapter}
+        lang="zh"
+        index={0}
+        isBookmarked={false}
+        markAsRead={markAsRead}
+        toggleBookmark={toggleBookmark}
+      />
+    )
+
+    const bookmarkBtn = screen.getByLabelText('收藏')
+    expect(bookmarkBtn).toHaveAttribute('aria-pressed', 'false')
+    await user.click(bookmarkBtn)
+    expect(toggleBookmark).toHaveBeenCalledWith(1)
+    expect(markAsRead).not.toHaveBeenCalled()
   })
 
   it('has proper aria-label', () => {

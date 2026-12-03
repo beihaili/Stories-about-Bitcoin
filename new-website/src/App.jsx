@@ -5,11 +5,14 @@ import Navbar from './components/common/Navbar';
 import Footer from './components/common/Footer';
 import BackToTop from './components/common/BackToTop';
 import AchievementToast from './components/common/AchievementToast';
+import ActionToast from './components/common/ActionToast';
 import ErrorBoundary from './components/common/ErrorBoundary';
 import useTheme from './hooks/useTheme';
 import useReadingProgress from './hooks/useReadingProgress';
 import useAchievements from './hooks/useAchievements';
 import useBookmarks from './hooks/useBookmarks';
+import { getChapterById } from './data/chapters';
+import { getChapterLabel } from './utils/site';
 
 const Timeline = lazy(() => import('./components/home/Timeline'));
 const FiguresGallery = lazy(() => import('./components/home/FiguresGallery'));
@@ -29,8 +32,12 @@ function getInitialLang() {
   if (urlLang === 'en' || urlLang === 'zh') return urlLang;
 
   // 2. localStorage
-  const stored = localStorage.getItem('lang');
-  if (stored === 'en' || stored === 'zh') return stored;
+  try {
+    const stored = localStorage.getItem('lang');
+    if (stored === 'en' || stored === 'zh') return stored;
+  } catch {
+    // Ignore storage errors
+  }
 
   // 3. Browser language detection
   const browserLang = navigator.language || navigator.userLanguage || '';
@@ -42,19 +49,119 @@ function getInitialLang() {
 
 function App() {
   const [lang, setLangState] = useState(getInitialLang);
+  const [actionToast, setActionToast] = useState(null);
   const { theme, toggleTheme } = useTheme();
-  const { readChapters, markAsRead, isRead, readCount } = useReadingProgress();
-  const { unlockedCount, totalCount, newAchievement, dismissAchievement, isPeriodComplete, onChapterRead } = useAchievements(readChapters);
-  const { toggleBookmark, isBookmarked } = useBookmarks();
+
+  // We wire achievement check after reading progress updates (including cross-tab HonKit reads)
+  const {
+    readChapters,
+    nextChapter,
+    markAsRead,
+    unmarkAsRead,
+    toggleRead,
+    resetProgress,
+    restoreProgress,
+    isRead,
+    readCount,
+  } = useReadingProgress();
+
+  const {
+    unlockedIds,
+    unlockedCount,
+    totalCount,
+    newAchievement,
+    dismissAchievement,
+    resetAchievements,
+    restoreAchievements,
+    isPeriodComplete,
+    checkAchievements,
+    allAchievements,
+  } = useAchievements(readChapters);
+
+  const { toggleBookmark, isBookmarked, bookmarkCount } = useBookmarks();
+
+  // Keep achievements synced if readChapters grows via external HonKit tab
+  useEffect(() => {
+    const handleFocusSync = () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('readChapters') || '[]');
+        if (Array.isArray(stored) && stored.length > 0) {
+          checkAchievements(stored);
+        }
+      } catch {
+        // Ignore
+      }
+    };
+    window.addEventListener('storage', handleFocusSync);
+    window.addEventListener('focus', handleFocusSync);
+    return () => {
+      window.removeEventListener('storage', handleFocusSync);
+      window.removeEventListener('focus', handleFocusSync);
+    };
+  }, [checkAchievements]);
 
   const handleMarkAsRead = useCallback((chapterId) => {
-    markAsRead(chapterId);
-    onChapterRead();
-  }, [markAsRead, onChapterRead]);
+    const updated = markAsRead(chapterId);
+    checkAchievements(updated);
+  }, [markAsRead, checkAchievements]);
+
+  const handleToggleRead = useCallback((chapterId) => {
+    const { isNowRead, readChapters: updated } = toggleRead(chapterId);
+    const ch = getChapterById(chapterId);
+    const label = ch ? getChapterLabel(ch, lang) : '';
+
+    if (isNowRead) {
+      checkAchievements(updated);
+      setActionToast({
+        message: lang === 'zh' ? `已标记「${label}」为已读` : `Marked ${label} as read`,
+        onUndo: () => unmarkAsRead(chapterId),
+      });
+    } else {
+      setActionToast({
+        message: lang === 'zh' ? `已将「${label}」改回未读` : `Marked ${label} as unread`,
+        onUndo: () => {
+          const restored = markAsRead(chapterId);
+          checkAchievements(restored);
+        },
+      });
+    }
+  }, [toggleRead, lang, checkAchievements, unmarkAsRead, markAsRead]);
+
+  const handleToggleBookmark = useCallback((chapterId) => {
+    const wasBookmarked = isBookmarked(chapterId);
+    toggleBookmark(chapterId);
+    const ch = getChapterById(chapterId);
+    const label = ch ? getChapterLabel(ch, lang) : '';
+
+    setActionToast({
+      message: wasBookmarked
+        ? (lang === 'zh' ? `已取消收藏「${label}」` : `Removed ${label} from bookmarks`)
+        : (lang === 'zh' ? `已收藏「${label}」` : `Bookmarked ${label}`),
+      onUndo: () => toggleBookmark(chapterId),
+      duration: 4000,
+    });
+  }, [isBookmarked, toggleBookmark, lang]);
+
+  const handleResetProgress = useCallback(() => {
+    const progressSnap = resetProgress();
+    const achSnap = resetAchievements();
+    setActionToast({
+      message: lang === 'zh' ? '已清空阅读进度' : 'Reading progress cleared',
+      onUndo: () => {
+        restoreProgress(progressSnap);
+        restoreAchievements(achSnap);
+      },
+      duration: 6000,
+    });
+  }, [resetProgress, resetAchievements, restoreProgress, restoreAchievements, lang]);
 
   const setLang = useCallback((newLang) => {
     setLangState(newLang);
-    localStorage.setItem('lang', newLang);
+    try {
+      localStorage.setItem('lang', newLang);
+    } catch {
+      // Ignore storage errors
+    }
 
     // Update URL param without reload
     const url = new URL(window.location);
@@ -106,58 +213,87 @@ function App() {
       </a>
 
       {/* Navigation */}
-      <Navbar lang={lang} setLang={setLang} theme={theme} toggleTheme={toggleTheme} />
+      <Navbar
+        lang={lang}
+        setLang={setLang}
+        theme={theme}
+        toggleTheme={toggleTheme}
+        nextChapter={nextChapter}
+        onResumeRead={handleMarkAsRead}
+      />
 
-      <main id="main-content">
-      {/* Hero Section */}
-      <section id="hero">
-        <Hero lang={lang} />
-      </section>
-
-      {/* Timeline Section */}
-      <section id="timeline">
-        <Suspense fallback={<LoadingSpinner />}>
-          <Timeline lang={lang} />
-        </Suspense>
-      </section>
-
-      {/* Key Figures Gallery */}
-      <section id="figures">
-        <Suspense fallback={<LoadingSpinner />}>
-          <FiguresGallery lang={lang} />
-        </Suspense>
-      </section>
-
-      {/* Chapters Grid */}
-      <section id="chapters">
-        <Suspense fallback={<LoadingSpinner />}>
-          <ChapterGrid
+      <main id="main-content" className="relative z-0 isolate">
+        {/* Hero Section */}
+        <section id="hero">
+          <Hero
             lang={lang}
-            markAsRead={handleMarkAsRead}
-            isRead={isRead}
+            nextChapter={nextChapter}
             readCount={readCount}
-            unlockedCount={unlockedCount}
-            totalAchievements={totalCount}
-            isPeriodComplete={isPeriodComplete}
-            isBookmarked={isBookmarked}
-            toggleBookmark={toggleBookmark}
+            onResumeRead={handleMarkAsRead}
           />
-        </Suspense>
-      </section>
+        </section>
 
-      {/* Discussion Section */}
-      <ErrorBoundary lang={lang}>
-        <Suspense fallback={<LoadingSpinner />}>
-          <GiscusComments lang={lang} theme={theme} />
-        </Suspense>
-      </ErrorBoundary>
+        {/* Timeline Section */}
+        <section id="timeline">
+          <Suspense fallback={<LoadingSpinner />}>
+            <Timeline lang={lang} onReadChapter={handleMarkAsRead} />
+          </Suspense>
+        </section>
+
+        {/* Key Figures Gallery */}
+        <section id="figures">
+          <Suspense fallback={<LoadingSpinner />}>
+            <FiguresGallery lang={lang} onReadChapter={handleMarkAsRead} />
+          </Suspense>
+        </section>
+
+        {/* Chapters Grid */}
+        <section id="chapters">
+          <Suspense fallback={<LoadingSpinner />}>
+            <ChapterGrid
+              lang={lang}
+              markAsRead={handleMarkAsRead}
+              toggleRead={handleToggleRead}
+              resetProgress={handleResetProgress}
+              isRead={isRead}
+              readCount={readCount}
+              nextChapter={nextChapter}
+              unlockedIds={unlockedIds}
+              unlockedCount={unlockedCount}
+              totalAchievements={totalCount}
+              allAchievements={allAchievements}
+              isPeriodComplete={isPeriodComplete}
+              isBookmarked={isBookmarked}
+              bookmarkCount={bookmarkCount}
+              toggleBookmark={handleToggleBookmark}
+            />
+          </Suspense>
+        </section>
+
+        {/* Discussion Section */}
+        <ErrorBoundary lang={lang}>
+          <Suspense fallback={<LoadingSpinner />}>
+            <GiscusComments lang={lang} theme={theme} />
+          </Suspense>
+        </ErrorBoundary>
       </main>
 
       {/* Footer */}
-      <Footer lang={lang} />
+      <Footer
+        lang={lang}
+        nextChapter={nextChapter}
+        onResumeRead={handleMarkAsRead}
+      />
 
       {/* Back to Top */}
       <BackToTop lang={lang} />
+
+      {/* Undoable Action Feedback Toast */}
+      <ActionToast
+        toast={actionToast}
+        lang={lang}
+        onDismiss={() => setActionToast(null)}
+      />
 
       {/* Achievement Toast */}
       <AchievementToast

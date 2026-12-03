@@ -1,6 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
+function prefersReducedMotion() {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 const TypewriterQuotes = ({ lang = 'zh' }) => {
   const quotes = {
     zh: [
@@ -19,19 +24,21 @@ const TypewriterQuotes = ({ lang = 'zh' }) => {
     ]
   };
 
+  const reducedMotion = prefersReducedMotion();
+  const currentQuotes = quotes[lang];
+
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [displayedText, setDisplayedText] = useState('');
+  const [displayedText, setDisplayedText] = useState(() => (reducedMotion ? currentQuotes[0].text : ''));
   const [isDeleting, setIsDeleting] = useState(false);
   const containerRef = useRef(null);
   const isVisibleRef = useRef(true);
 
-  const currentQuotes = quotes[lang];
   const currentQuote = currentQuotes[currentIndex];
 
   // IntersectionObserver to pause when offscreen
   useEffect(() => {
     const el = containerRef.current;
-    if (!el) return;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
 
     const observer = new IntersectionObserver(
       ([entry]) => { isVisibleRef.current = entry.isIntersecting; },
@@ -42,6 +49,8 @@ const TypewriterQuotes = ({ lang = 'zh' }) => {
   }, []);
 
   useEffect(() => {
+    if (reducedMotion) return;
+
     let timeout;
 
     const tick = () => {
@@ -71,27 +80,30 @@ const TypewriterQuotes = ({ lang = 'zh' }) => {
     timeout = setTimeout(tick, isDeleting ? 25 : 50);
 
     return () => clearTimeout(timeout);
-  }, [displayedText, isDeleting, currentQuote.text, currentQuotes.length]);
+  }, [displayedText, isDeleting, currentQuote.text, currentQuotes.length, reducedMotion]);
 
   return (
-    <div ref={containerRef} className="min-h-[120px] sm:min-h-[100px] flex flex-col items-center justify-center">
+    <div ref={containerRef} className="min-h-[110px] sm:min-h-[96px] flex flex-col items-center justify-center">
       <motion.div
-        className="text-base sm:text-lg md:text-xl text-historical-antique dark:text-gray-300 max-w-3xl mx-auto leading-relaxed px-4 text-center font-serif italic"
+        className="text-base sm:text-lg md:text-xl text-historical-antique dark:text-gray-200 max-w-3xl mx-auto leading-relaxed px-4 text-center font-serif italic"
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
       >
-        <span>{displayedText}</span>
-        <motion.span
-          className="inline-block w-0.5 h-5 sm:h-6 bg-bitcoin-orange ml-1"
-          animate={{ opacity: [1, 0] }}
-          transition={{ duration: 0.5, repeat: Infinity }}
-        />
+        <span>{reducedMotion ? currentQuote.text : displayedText}</span>
+        {!reducedMotion && (
+          <motion.span
+            aria-hidden="true"
+            className="inline-block w-0.5 h-5 sm:h-6 bg-bitcoin-orange ml-1 align-middle"
+            animate={{ opacity: [1, 0] }}
+            transition={{ duration: 0.5, repeat: Infinity }}
+          />
+        )}
       </motion.div>
 
       <AnimatePresence mode="wait">
         <motion.p
           key={currentIndex}
-          className="text-sm text-bitcoin-darkGold mt-3 font-medium"
+          className="text-sm text-bitcoin-darkGold dark:text-bitcoin-gold mt-3 font-medium"
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -10 }}

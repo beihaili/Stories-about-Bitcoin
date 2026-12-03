@@ -1,113 +1,128 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Stories about Bitcoin | 比特币那些事儿</title>
+    <title>比特币那些事儿 | Stories about Bitcoin</title>
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: Georgia, Cambria, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', serif;
+            background: linear-gradient(135deg, #F4ECD8 0%, #FFF8DC 100%);
             min-height: 100vh;
             display: flex;
             align-items: center;
             justify-content: center;
-            color: white;
+            color: #2c1810;
         }
-        
+
+        @media (prefers-color-scheme: dark) {
+            body {
+                background: #111827;
+                color: #e5e7eb;
+            }
+            .lang-card {
+                background: #1f2937;
+                border-color: rgba(247, 147, 26, 0.35);
+                color: #f3f4f6;
+            }
+            .title {
+                color: #FFF8DC;
+            }
+            .subtitle, .footer {
+                color: #d1d5db;
+            }
+        }
+
         .container {
             text-align: center;
-            max-width: 800px;
+            max-width: 760px;
             padding: 2rem;
         }
-        
+
         .title {
-            font-size: 3rem;
+            font-size: 2.75rem;
             font-weight: 700;
-            margin-bottom: 1rem;
-            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+            color: #704214;
+            margin-bottom: 0.75rem;
         }
-        
+
         .subtitle {
-            font-size: 1.2rem;
-            margin-bottom: 3rem;
-            opacity: 0.9;
+            font-size: 1.15rem;
+            color: #8B7355;
+            margin-bottom: 2.5rem;
+            line-height: 1.6;
         }
-        
+
         .language-selection {
             display: flex;
-            gap: 2rem;
+            gap: 1.5rem;
             justify-content: center;
-            margin-bottom: 3rem;
+            margin-bottom: 2.5rem;
         }
-        
+
         .lang-card {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            border-radius: 15px;
-            padding: 2rem;
-            min-width: 250px;
-            transition: all 0.3s ease;
+            background: #ffffff;
+            border: 2px solid rgba(247, 147, 26, 0.35);
+            border-radius: 14px;
+            padding: 1.75rem;
+            min-width: 240px;
+            transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
             text-decoration: none;
-            color: white;
+            color: #2c1810;
             display: block;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
         }
-        
-        .lang-card:hover {
-            transform: translateY(-5px);
-            background: rgba(255, 255, 255, 0.2);
-            text-decoration: none;
-            color: white;
+
+        .lang-card:hover,
+        .lang-card.preferred {
+            transform: translateY(-4px);
+            border-color: #F7931A;
+            box-shadow: 0 12px 30px rgba(247, 147, 26, 0.18);
         }
-        
-        .lang-flag {
-            font-size: 3rem;
-            margin-bottom: 1rem;
-        }
-        
+
         .lang-title {
-            font-size: 1.5rem;
-            font-weight: 600;
+            font-size: 1.4rem;
+            font-weight: 700;
             margin-bottom: 0.5rem;
+            color: #F7931A;
         }
-        
+
         .lang-desc {
-            font-size: 0.9rem;
-            opacity: 0.8;
+            font-size: 0.92rem;
+            line-height: 1.6;
+            opacity: 0.85;
         }
-        
+
         .footer {
-            margin-top: 3rem;
-            opacity: 0.7;
+            color: #8B7355;
             font-size: 0.9rem;
+            line-height: 1.8;
         }
-        
+
         .footer a {
-            color: white;
+            color: #F7931A;
             text-decoration: none;
+            font-weight: 600;
         }
-        
+
         .footer a:hover {
             text-decoration: underline;
         }
-        
-        @media (max-width: 768px) {
+
+        @media (max-width: 640px) {
             .title {
                 font-size: 2rem;
             }
-            
             .language-selection {
                 flex-direction: column;
                 align-items: center;
             }
-            
             .lang-card {
                 width: 100%;
                 max-width: 300px;
@@ -117,40 +132,35 @@
 </head>
 <body>
     <div class="container">
-        <h1 class="title">📖 Stories about Bitcoin</h1>
-        <p class="subtitle">The First Comprehensive Chronicle of Bitcoin History<br>首部权威比特币通史</p>
-        
+        <h1 class="title">比特币那些事儿 · Stories about Bitcoin</h1>
+        <p class="subtitle">用文学叙事讲述 1976–2025 年比特币历史 · 39 章 · 9 个时期<br>A Bilingual Chronicle of Bitcoin History (1976–2025)</p>
+
         <div class="language-selection">
-            <a href="zh/" class="lang-card">
-                <div class="lang-flag">🇨🇳</div>
+            <a href="zh/" class="lang-card" id="lang-zh">
                 <div class="lang-title">中文版</div>
-                <div class="lang-desc">用《明朝那些事儿》的风格<br>讲述比特币的传奇历史</div>
+                <div class="lang-desc">用《明朝那些事儿》的笔法<br>讲述比特币 49 年传奇历史</div>
             </a>
-            
-            <a href="en/" class="lang-card">
-                <div class="lang-flag">🇺🇸</div>
-                <div class="lang-title">English</div>
-                <div class="lang-desc">Bitcoin's legendary story told<br>in an engaging narrative style</div>
+
+            <a href="en/" class="lang-card" id="lang-en">
+                <div class="lang-title">English Edition</div>
+                <div class="lang-desc">Bitcoin's 49-year history told<br>in literary narrative style</div>
             </a>
         </div>
-        
+
         <div class="footer">
-            <p>📅 1976-2013 | 📚 17 Chapters | ✅ Season One Complete</p>
-            <p>Created by <a href="https://twitter.com/bhbtc1337">@beihaili</a> | 
-               <a href="https://github.com/beihaili/Stories-about-Bitcoin">GitHub</a></p>
+            <p>1976–2025 · 39 Chapters · 9 Periods · Open Source</p>
+            <p>
+                <a href="https://github.com/beihaili/Stories-about-Bitcoin/releases/latest">Download Ebook (PDF / EPUB)</a> ·
+                <a href="https://github.com/beihaili/Stories-about-Bitcoin">GitHub</a> ·
+                <a href="https://twitter.com/bhbtc1337">@bhbtc1337</a>
+            </p>
         </div>
     </div>
-    
+
     <script>
-        // Auto-detect language preference
-        const userLang = navigator.language || navigator.userLanguage;
-        if (userLang.startsWith('zh')) {
-            // Chinese speakers see Chinese version highlighted
-            document.querySelector('a[href="zh/"]').style.background = 'rgba(255, 255, 255, 0.2)';
-        } else {
-            // Others see English version highlighted
-            document.querySelector('a[href="en/"]').style.background = 'rgba(255, 255, 255, 0.2)';
-        }
+        var userLang = navigator.language || navigator.userLanguage || '';
+        var preferred = document.getElementById(userLang.indexOf('zh') === 0 ? 'lang-zh' : 'lang-en');
+        if (preferred) preferred.classList.add('preferred');
     </script>
 </body>
 </html>

@@ -49,4 +49,41 @@ describe('useReadingProgress', () => {
     const { result } = renderHook(() => useReadingProgress())
     expect(result.current.readChapters).toEqual([])
   })
+
+  it('toggleRead switches between read and unread', () => {
+    const { result } = renderHook(() => useReadingProgress())
+    act(() => result.current.toggleRead(4))
+    expect(result.current.isRead(4)).toBe(true)
+    act(() => result.current.toggleRead(4))
+    expect(result.current.isRead(4)).toBe(false)
+  })
+
+  it('computes smart nextChapter right after last read chapter', () => {
+    const { result } = renderHook(() => useReadingProgress())
+    expect(result.current.nextChapter).toBeNull()
+
+    act(() => result.current.markAsRead(3))
+    expect(result.current.nextChapter?.id).toBe(4)
+  })
+
+  it('resetProgress clears state and restoreProgress brings it back', () => {
+    const { result } = renderHook(() => useReadingProgress())
+    act(() => {
+      result.current.markAsRead(1)
+      result.current.markAsRead(2)
+    })
+
+    let snap
+    act(() => {
+      snap = result.current.resetProgress()
+    })
+    expect(result.current.readChapters).toEqual([])
+    expect(result.current.nextChapter).toBeNull()
+
+    act(() => {
+      result.current.restoreProgress(snap)
+    })
+    expect(result.current.readChapters).toEqual([1, 2])
+    expect(result.current.nextChapter?.id).toBe(3)
+  })
 })

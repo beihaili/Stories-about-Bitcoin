@@ -128,4 +128,23 @@ describe('GiscusComments', () => {
     expect(script.getAttribute('data-input-position')).toBe('top')
     expect(script.getAttribute('data-emit-metadata')).toBe('0')
   })
+
+  it('updates active giscus iframe via postMessage without destroying it', () => {
+    const { container, rerender } = render(<GiscusComments lang="zh" theme="light" />)
+    const giscusContainer = container.querySelector('.giscus-container')
+
+    const iframe = document.createElement('iframe')
+    iframe.className = 'giscus-frame'
+    const postMessage = vi.fn()
+    Object.defineProperty(iframe, 'contentWindow', { value: { postMessage } })
+    giscusContainer.appendChild(iframe)
+
+    rerender(<GiscusComments lang="en" theme="dark" />)
+
+    expect(postMessage).toHaveBeenCalledWith(
+      { giscus: { setConfig: { theme: 'dark', lang: 'en' } } },
+      'https://giscus.app'
+    )
+    expect(giscusContainer.querySelector('iframe.giscus-frame')).toBe(iframe)
+  })
 })

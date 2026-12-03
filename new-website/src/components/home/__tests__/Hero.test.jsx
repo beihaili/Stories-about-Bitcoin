@@ -14,9 +14,10 @@ vi.mock('../TypewriterQuotes', () => ({
 }))
 
 describe('Hero', () => {
-  it('renders Chinese title', () => {
+  it('renders Chinese title and up-to-date 2025 copy', () => {
     render(<Hero lang="zh" />)
     expect(screen.getByText('比特币那些事儿')).toBeInTheDocument()
+    expect(screen.getByText(/2025 年十万美元/)).toBeInTheDocument()
   })
 
   it('renders English title', () => {
@@ -42,15 +43,28 @@ describe('Hero', () => {
     expect(screen.getByText('历史时期')).toBeInTheDocument()
   })
 
-  it('renders CTA button linking to book', () => {
+  it('renders CTA button linking to book for new readers', () => {
     render(<Hero lang="zh" />)
     const cta = screen.getByText('开始阅读').closest('a')
     expect(cta).toHaveAttribute('href', 'https://beihaili.github.io/Stories-about-Bitcoin/zh/')
   })
 
-  it('renders GitHub and download buttons', () => {
+  it('automatically switches CTA to Continue Reading when nextChapter is provided', () => {
+    const nextChapter = {
+      id: 4,
+      period: 'first-steps',
+      title: { zh: '初出茅庐：第一个信徒', en: 'First Steps: The First Believer' },
+      link: { zh: '/zh/04_ch.html', en: '/en/04_ch.html' },
+    }
+    render(<Hero lang="zh" readCount={4} nextChapter={nextChapter} />)
+    const cta = screen.getByText('继续阅读').closest('a')
+    expect(cta).toHaveAttribute('href', 'https://beihaili.github.io/Stories-about-Bitcoin/zh/04_ch.html')
+    expect(screen.getByText(/第 4 章/)).toBeInTheDocument()
+  })
+
+  it('renders GitHub and unified ebook download buttons', () => {
     render(<Hero lang="zh" />)
     expect(screen.getByText('GitHub').closest('a')).toHaveAttribute('href', 'https://github.com/beihaili/Stories-about-Bitcoin')
-    expect(screen.getByText('下载PDF').closest('a')).toHaveAttribute('href', 'https://github.com/beihaili/Stories-about-Bitcoin/releases')
+    expect(screen.getByText('下载电子书').closest('a')).toHaveAttribute('href', 'https://github.com/beihaili/Stories-about-Bitcoin/releases/latest')
   })
 })

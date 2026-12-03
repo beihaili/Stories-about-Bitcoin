@@ -2,6 +2,8 @@
 export const figures = [
   {
     id: 'hayek',
+    icon: '📖',
+    chapterIds: [1],
     name: {
       zh: '弗里德里希·哈耶克',
       en: 'Friedrich Hayek'
@@ -27,6 +29,8 @@ export const figures = [
   },
   {
     id: 'chaum',
+    icon: '🔐',
+    chapterIds: [1],
     name: {
       zh: '大卫·乔姆',
       en: 'David Chaum'
@@ -52,6 +56,8 @@ export const figures = [
   },
   {
     id: 'satoshi',
+    icon: '🎭',
+    chapterIds: [3, 8],
     name: {
       zh: '中本聪',
       en: 'Satoshi Nakamoto'
@@ -77,6 +83,8 @@ export const figures = [
   },
   {
     id: 'hal-finney',
+    icon: '💻',
+    chapterIds: [4, 36],
     name: {
       zh: '哈尔·芬尼',
       en: 'Hal Finney'
@@ -102,6 +110,8 @@ export const figures = [
   },
   {
     id: 'gavin',
+    icon: '🛠️',
+    chapterIds: [5, 8, 19],
     name: {
       zh: '加文·安德烈森',
       en: 'Gavin Andresen'
@@ -127,6 +137,8 @@ export const figures = [
   },
   {
     id: 'roger-ver',
+    icon: '📣',
+    chapterIds: [13, 20],
     name: {
       zh: '罗杰·沃',
       en: 'Roger Ver'
@@ -152,6 +164,8 @@ export const figures = [
   },
   {
     id: 'ross-ulbricht',
+    icon: '⚖️',
+    chapterIds: [9],
     name: {
       zh: '罗斯·乌布利希',
       en: 'Ross Ulbricht'
@@ -177,6 +191,8 @@ export const figures = [
   },
   {
     id: 'winklevoss',
+    icon: '🏛️',
+    chapterIds: [23, 33],
     name: {
       zh: '温克莱沃斯兄弟',
       en: 'Winklevoss Twins'
@@ -202,6 +218,8 @@ export const figures = [
   },
   {
     id: 'saylor',
+    icon: '🏦',
+    chapterIds: [25],
     name: {
       zh: '迈克尔·塞勒',
       en: 'Michael Saylor'
@@ -227,6 +245,8 @@ export const figures = [
   },
   {
     id: 'bukele',
+    icon: '🌋',
+    chapterIds: [28],
     name: {
       zh: '纳伊布·布克尔',
       en: 'Nayib Bukele'

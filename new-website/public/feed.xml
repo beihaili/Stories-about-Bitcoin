@@ -3,7 +3,7 @@
   <channel>
     <title>比特币那些事儿 | Stories about Bitcoin</title>
     <link>https://beihaili.github.io/Stories-about-Bitcoin/</link>
-    <description>用《明朝那些事儿》风格讲述比特币历史的开源双语电子书。An open-source bilingual ebook telling Bitcoin's history in web novel style.</description>
+    <description>用《明朝那些事儿》风格讲述1976-2025年比特币历史的39章开源双语电子书。An open-source bilingual ebook telling Bitcoin's history across 39 chapters and 9 periods.</description>
     <language>zh-CN</language>
     <atom:link href="https://beihaili.github.io/Stories-about-Bitcoin/feed.xml" rel="self" type="application/rss+xml"/>
 
@@ -17,7 +17,7 @@
     <item>
       <title>创世纪：预言与失败 | Genesis: Prophecy and Failure</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/01_%E5%88%9B%E4%B8%96%E7%BA%AA%EF%BC%9A%E9%A2%84%E8%A8%80%E4%B8%8E%E5%A4%B1%E8%B4%A5.html</link>
-      <description>哈耶克的预言与乔姆的孤独方舟。Hayek\.</description>
+      <description>哈耶克的预言与乔姆的孤独方舟。Hayek's Prophecy and Chaum's Lonely Ark.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/01_%E5%88%9B%E4%B8%96%E7%BA%AA%EF%BC%9A%E9%A2%84%E8%A8%80%E4%B8%8E%E5%A4%B1%E8%B4%A5.html</guid>
     </item>
 
@@ -38,7 +38,7 @@
     <item>
       <title>初出茅庐：第一个信徒 | First Steps: The First Believer</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/04_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E7%AC%AC%E4%B8%80%E4%B8%AA%E4%BF%A1%E5%BE%92.html</link>
-      <description>哈尔·芬尼的传承故事。Hal Finney\.</description>
+      <description>哈尔·芬尼的传承故事。Hal Finney's Legacy Story.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/04_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E7%AC%AC%E4%B8%80%E4%B8%AA%E4%BF%A1%E5%BE%92.html</guid>
     </item>
 
@@ -64,7 +64,7 @@
     </item>
 
     <item>
-      <title>初出茅庐：中本聪的神秘退场 | First Steps: Satoshi\</title>
+      <title>初出茅庐：中本聪的神秘退场 | First Steps: Satoshi's Mysterious Departure</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/08_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E4%B8%AD%E6%9C%AC%E8%81%AA%E7%9A%84%E7%A5%9E%E7%A7%98%E9%80%80%E5%9C%BA.html</link>
       <description>数字时代最伟大的退场。The Greatest Exit in the Digital Age.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/08_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E4%B8%AD%E6%9C%AC%E8%81%AA%E7%9A%84%E7%A5%9E%E7%A7%98%E9%80%80%E5%9C%BA.html</guid>
@@ -73,7 +73,7 @@
     <item>
       <title>风起云涌：理想与现实的第一次碰撞 | Rising Storm: First Collision of Ideals and Reality</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/09_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%90%86%E6%83%B3%E4%B8%8E%E7%8E%B0%E5%AE%9E%E7%9A%84%E7%AC%AC%E4%B8%80%E6%AC%A1%E7%A2%B0%E6%92%9E.html</link>
-      <description>丝绸之路的争议与影响。Silk Road\.</description>
+      <description>丝绸之路的争议与影响。Silk Road's Controversy and Impact.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/09_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%90%86%E6%83%B3%E4%B8%8E%E7%8E%B0%E5%AE%9E%E7%9A%84%E7%AC%AC%E4%B8%80%E6%AC%A1%E7%A2%B0%E6%92%9E.html</guid>
     </item>
 
@@ -113,7 +113,7 @@
     </item>
 
     <item>
-      <title>暗潮汹涌：华盛顿的审视 | Undercurrents: Washington\</title>
+      <title>暗潮汹涌：华盛顿的审视 | Undercurrents: Washington's Scrutiny</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/15_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E5%8D%8E%E7%9B%9B%E9%A1%BF%E7%9A%84%E5%AE%A1%E8%A7%86.html</link>
       <description>美国监管框架初步形成。Initial Formation of US Regulatory Framework.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/15_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E5%8D%8E%E7%9B%9B%E9%A1%BF%E7%9A%84%E5%AE%A1%E8%A7%86.html</guid>
@@ -197,63 +197,84 @@
     </item>
 
     <item>
+      <title>西装革命：闪电降临 | Suit Revolution: Lightning Strikes</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/27_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E9%97%AA%E7%94%B5%E9%99%8D%E4%B8%B4.html</link>
+      <description>从白皮书到街头支付。From Whitepaper to Street Payments.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/27_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E9%97%AA%E7%94%B5%E9%99%8D%E4%B8%B4.html</guid>
+    </item>
+
+    <item>
       <title>未来可期：萨尔瓦多先驱 | Future Promise: El Salvador Pioneer</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/27_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E8%90%A8%E5%B0%94%E7%93%A6%E5%A4%9A%E5%85%88%E9%A9%B1.html</link>
-      <description>全球首个比特币法币化国家。World\.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/27_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E8%90%A8%E5%B0%94%E7%93%A6%E5%A4%9A%E5%85%88%E9%A9%B1.html</guid>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/28_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E8%90%A8%E5%B0%94%E7%93%A6%E5%A4%9A%E5%85%88%E9%A9%B1.html</link>
+      <description>全球首个比特币法币化国家。World's First Bitcoin Legal Tender Country.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/28_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E8%90%A8%E5%B0%94%E7%93%A6%E5%A4%9A%E5%85%88%E9%A9%B1.html</guid>
     </item>
 
     <item>
       <title>未来可期：地缘政治新变量 | Future Promise: New Geopolitical Variable</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/28_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%9C%B0%E7%BC%98%E6%94%BF%E6%B2%BB%E6%96%B0%E5%8F%98%E9%87%8F.html</link>
-      <description>比特币在国际政治中的角色。Bitcoin\.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/28_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%9C%B0%E7%BC%98%E6%94%BF%E6%B2%BB%E6%96%B0%E5%8F%98%E9%87%8F.html</guid>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/29_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%9C%B0%E7%BC%98%E6%94%BF%E6%B2%BB%E6%96%B0%E5%8F%98%E9%87%8F.html</link>
+      <description>比特币在国际政治中的角色。Bitcoin's Role in International Politics.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/29_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%9C%B0%E7%BC%98%E6%94%BF%E6%B2%BB%E6%96%B0%E5%8F%98%E9%87%8F.html</guid>
+    </item>
+
+    <item>
+      <title>未来可期：多米诺崩塌 | Future Promise: Domino Collapse</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/30_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%9A%E7%B1%B3%E8%AF%BA%E5%B4%A9%E5%A1%8C.html</link>
+      <description>Terra、三箭、Celsius连环崩盘。Terra, 3AC, Celsius Chain Reaction.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/30_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%9A%E7%B1%B3%E8%AF%BA%E5%B4%A9%E5%A1%8C.html</guid>
     </item>
 
     <item>
       <title>未来可期：信任再次破碎 | Future Promise: Trust Shattered Again</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/29_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E4%BF%A1%E4%BB%BB%E5%86%8D%E6%AC%A1%E7%A0%B4%E7%A2%8E.html</link>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/31_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E4%BF%A1%E4%BB%BB%E5%86%8D%E6%AC%A1%E7%A0%B4%E7%A2%8E.html</link>
       <description>FTX崩盘与行业信任危机。FTX Collapse and Industry Trust Crisis.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/29_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E4%BF%A1%E4%BB%BB%E5%86%8D%E6%AC%A1%E7%A0%B4%E7%A2%8E.html</guid>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/31_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E4%BF%A1%E4%BB%BB%E5%86%8D%E6%AC%A1%E7%A0%B4%E7%A2%8E.html</guid>
+    </item>
+
+    <item>
+      <title>未来可期：铭文风暴 | Future Promise: The Inscription Storm</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/32_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E9%93%AD%E6%96%87%E9%A3%8E%E6%9A%B4.html</link>
+      <description>Taproot、Ordinals与比特币的身份之争。Taproot, Ordinals, and Bitcoin's Identity Crisis.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/32_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E9%93%AD%E6%96%87%E9%A3%8E%E6%9A%B4.html</guid>
     </item>
 
     <item>
       <title>未来可期：ETF历史性突破 | Future Promise: Historic ETF Breakthrough</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/30_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9AETF%E5%8E%86%E5%8F%B2%E6%80%A7%E7%AA%81%E7%A0%B4.html</link>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/33_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9AETF%E5%8E%86%E5%8F%B2%E6%80%A7%E7%AA%81%E7%A0%B4.html</link>
       <description>现货ETF获批的里程碑时刻。Milestone Moment of Spot ETF Approval.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/30_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9AETF%E5%8E%86%E5%8F%B2%E6%80%A7%E7%AA%81%E7%A0%B4.html</guid>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/33_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9AETF%E5%8E%86%E5%8F%B2%E6%80%A7%E7%AA%81%E7%A0%B4.html</guid>
     </item>
 
     <item>
       <title>未来可期：大选与战略储备 | Future Promise: Election and Strategic Reserve</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/31_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%A7%E9%80%89%E4%B8%8E%E6%88%98%E7%95%A5%E5%82%A8%E5%A4%87.html</link>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/34_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%A7%E9%80%89%E4%B8%8E%E6%88%98%E7%95%A5%E5%82%A8%E5%A4%87.html</link>
       <description>比特币成为美国大选议题。Bitcoin Becomes a US Election Issue.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/31_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%A7%E9%80%89%E4%B8%8E%E6%88%98%E7%95%A5%E5%82%A8%E5%A4%87.html</guid>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/34_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%A7%E9%80%89%E4%B8%8E%E6%88%98%E7%95%A5%E5%82%A8%E5%A4%87.html</guid>
     </item>
 
     <item>
       <title>未来可期：十万美元突破 | Future Promise: $100K Breakthrough</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/32_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%8D%81%E4%B8%87%E7%BE%8E%E5%85%83%E7%AA%81%E7%A0%B4.html</link>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/35_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%8D%81%E4%B8%87%E7%BE%8E%E5%85%83%E7%AA%81%E7%A0%B4.html</link>
       <description>价格里程碑与主流化进程。Price Milestone and Mainstream Adoption.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/32_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%8D%81%E4%B8%87%E7%BE%8E%E5%85%83%E7%AA%81%E7%A0%B4.html</guid>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/35_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%8D%81%E4%B8%87%E7%BE%8E%E5%85%83%E7%AA%81%E7%A0%B4.html</guid>
     </item>
 
     <item>
       <title>未来可期：缺席的人 | Future Promise: The Absent Ones</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/33_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E7%BC%BA%E5%B8%AD%E7%9A%84%E4%BA%BA.html</link>
-      <description>致敬那些未能见证今天的先驱。Tribute to Pioneers Who Couldn\.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/33_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E7%BC%BA%E5%B8%AD%E7%9A%84%E4%BA%BA.html</guid>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/36_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E7%BC%BA%E5%B8%AD%E7%9A%84%E4%BA%BA.html</link>
+      <description>致敬那些未能见证今天的先驱。Tribute to Pioneers Who Couldn't Witness Today.</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/36_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E7%BC%BA%E5%B8%AD%E7%9A%84%E4%BA%BA.html</guid>
     </item>
 
     <item>
       <title>未来可期：光未熄灭 | Future Promise: The Light Still Burns</title>
-      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/34_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%85%89%E6%9C%AA%E7%86%84%E7%81%AD.html</link>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/37_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%85%89%E6%9C%AA%E7%86%84%E7%81%AD.html</link>
       <description>比特币故事的终章与未来。The Final Chapter and the Future of Bitcoin.</description>
-      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/34_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%85%89%E6%9C%AA%E7%86%84%E7%81%AD.html</guid>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/37_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%85%89%E6%9C%AA%E7%86%84%E7%81%AD.html</guid>
     </item>
 
     <item>
-      <title>特别篇：查理·柯克的比特币之路 | Special: Charlie Kirk\</title>
+      <title>特别篇：查理·柯克的比特币之路 | Special: Charlie Kirk's Bitcoin Journey</title>
       <link>https://beihaili.github.io/Stories-about-Bitcoin/zh/%E7%89%B9%E5%88%AB%E7%AF%87%EF%BC%9A%E6%9F%A5%E7%90%86%C2%B7%E6%9F%AF%E5%85%8B%E7%9A%84%E6%AF%94%E7%89%B9%E5%B8%81%E4%B9%8B%E8%B7%AF.html</link>
       <description>纪念比特币社区的先驱。Tribute to a Bitcoin Community Pioneer.</description>
       <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/zh/%E7%89%B9%E5%88%AB%E7%AF%87%EF%BC%9A%E6%9F%A5%E7%90%86%C2%B7%E6%9F%AF%E5%85%8B%E7%9A%84%E6%AF%94%E7%89%B9%E5%B8%81%E4%B9%8B%E8%B7%AF.html</guid>

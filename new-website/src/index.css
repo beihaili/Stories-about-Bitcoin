@@ -12,6 +12,19 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      scroll-behavior: auto;
+    }
+
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 
   body {
@@ -42,7 +55,7 @@
   a {
     color: #F7931A;
     text-decoration: none;
-    transition: color 0.3s ease;
+    transition: color 0.2s ease;
   }
 
   a:hover {
@@ -52,15 +65,15 @@
 
 @layer components {
   .btn-primary {
-    @apply bg-bitcoin-orange hover:bg-bitcoin-gold text-white font-semibold py-3 px-6 rounded-lg shadow-lg transition-all duration-300 transform hover:scale-105;
+    @apply bg-bitcoin-orange hover:bg-[#e07f0b] text-white font-semibold py-3 px-6 rounded-lg shadow-lg transition-all duration-200 hover:shadow-xl;
   }
 
   .chapter-card {
-    @apply bg-white dark:bg-gray-800 rounded-xl shadow-book hover:shadow-2xl transition-all duration-500 overflow-hidden cursor-pointer transform hover:-translate-y-2;
+    @apply bg-white dark:bg-gray-800 rounded-xl shadow-book hover:shadow-2xl transition-all duration-300 border border-amber-900/10 dark:border-gray-700/80;
   }
 
   .section-title {
-    @apply text-4xl md:text-5xl font-bold text-historical-sepia dark:text-bitcoin-lightGold mb-8 text-center;
+    @apply text-4xl md:text-5xl font-bold text-historical-sepia dark:text-bitcoin-lightGold mb-6 text-center;
   }
 
   .timeline-dot {
@@ -98,13 +111,13 @@
   }
 
   .animate-fade-in {
-    animation: fadeIn 1s ease-in;
+    animation: fadeIn 0.6s ease-in;
   }
 
   @keyframes fadeIn {
     from {
       opacity: 0;
-      transform: translateY(20px);
+      transform: translateY(16px);
     }
     to {
       opacity: 1;

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import ShareButtons from '../ShareButtons'
+import ShareButtons, { ShareButton } from '../ShareButtons'
 
 describe('ShareButtons', () => {
   it('renders Twitter share link with encoded URL', () => {
@@ -52,5 +52,41 @@ describe('ShareButtons', () => {
     const twitterLink = screen.getByTitle('Twitter')
     expect(twitterLink).toHaveAttribute('target', '_blank')
     expect(twitterLink).toHaveAttribute('rel', 'noopener noreferrer')
+  })
+
+  it('WeChat button copies once on open and closes cleanly on second press without re-copying', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      writable: true,
+      configurable: true,
+    })
+
+    render(<ShareButtons url="https://example.com" lang="zh" />)
+    const wechatBtn = screen.getByTitle('微信分享')
+    await user.click(wechatBtn)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(screen.getByText(/链接已复制/)).toBeInTheDocument()
+
+    await user.click(wechatBtn)
+    expect(writeText).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/链接已复制/)).not.toBeInTheDocument()
+  })
+
+  it('ShareButton popover opens on click and closes on Escape', async () => {
+    const user = userEvent.setup()
+    render(<ShareButton url="https://example.com" title="Test" lang="zh" />)
+
+    const trigger = screen.getByTitle('分享')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByTitle('复制链接')).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByTitle('复制链接')).not.toBeInTheDocument()
   })
 })

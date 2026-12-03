@@ -1,15 +1,18 @@
 {
   "title": "比特币那些事儿",
   "author": "beihaili",
-  "description": "用文学叙事风格讲述比特币历史的开源双语电子书，36章，覆盖1976-2025",
+  "description": "用文学叙事风格讲述比特币历史的开源双语电子书，39章、9个时期，覆盖1976-2025",
   "language": "zh-hans",
   "structure": {
     "readme": "INTRO.md"
   },
+  "styles": {
+    "website": "styles/website.css"
+  },
   "variables": {
     "version": "完整版",
-    "status": "全书36章完成",
-    "chapters": 36,
-    "lastUpdate": "2026-03"
+    "status": "全书39章完成",
+    "chapters": 39,
+    "lastUpdate": "2026-12"
   }
 }
