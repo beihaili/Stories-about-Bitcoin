@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import Footer from '../Footer'
 
 vi.mock('framer-motion', async () => {
@@ -44,13 +45,26 @@ describe('Footer', () => {
     expect(nostrLink).toHaveAttribute('href', expect.stringContaining('njump.me'))
   })
 
-  it('renders BTC donation section', () => {
+  it('renders BTC and Lightning donation sections with reversible QR toggles', async () => {
+    const user = userEvent.setup()
     render(<Footer lang="zh" />)
-    expect(screen.getByText('BTC 捐赠')).toBeInTheDocument()
+    expect(screen.getByText('BTC 链上捐赠')).toBeInTheDocument()
+    expect(screen.getByText('Lightning 打赏')).toBeInTheDocument()
+
+    const qrButtons = screen.getAllByLabelText('显示二维码')
+    expect(qrButtons).toHaveLength(2)
+
+    await user.click(qrButtons[0])
+    expect(screen.getByLabelText('收起二维码')).toBeInTheDocument()
+
+    // Pressing again closes QR
+    await user.click(screen.getByLabelText('收起二维码'))
+    expect(screen.queryByLabelText('收起二维码')).not.toBeInTheDocument()
   })
 
-  it('renders ShareButtons component', () => {
+  it('renders accurate bilingual license and ShareButtons', () => {
     render(<Footer lang="zh" />)
+    expect(screen.getByText(/CC BY-SA 4.0/)).toBeInTheDocument()
     expect(screen.getByTestId('share-buttons')).toBeInTheDocument()
   })
 })

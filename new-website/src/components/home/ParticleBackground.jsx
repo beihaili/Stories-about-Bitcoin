@@ -37,15 +37,13 @@ const ParticleBackground = () => {
   useEffect(() => {
     const canvas = canvasRef.current;
     const ctx = canvas.getContext('2d');
-    let animationFrameId;
+    let animationFrameId = null;
     let particles = [];
 
-    // IntersectionObserver to pause when offscreen
-    const observer = new IntersectionObserver(
-      ([entry]) => { isVisibleRef.current = entry.isIntersecting; },
-      { threshold: 0, rootMargin: '100px' }
-    );
-    observer.observe(canvas);
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const resizeCanvas = () => {
       canvas.width = window.innerWidth;
@@ -86,15 +84,21 @@ const ParticleBackground = () => {
       }
     };
 
+    const drawStaticFrame = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      particles.forEach((particle) => drawParticle(ctx, particle));
+      drawConnections();
+    };
+
     const animate = () => {
       if (!isVisibleRef.current) {
-        animationFrameId = requestAnimationFrame(animate);
+        animationFrameId = null;
         return;
       }
 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      particles.forEach(particle => {
+      particles.forEach((particle) => {
         updateParticle(particle, canvas.width, canvas.height);
         drawParticle(ctx, particle);
       });
@@ -104,12 +108,39 @@ const ParticleBackground = () => {
       animationFrameId = requestAnimationFrame(animate);
     };
 
-    animate();
+    const scheduleIfNeeded = () => {
+      if (!reducedMotion && isVisibleRef.current && animationFrameId === null) {
+        animationFrameId = requestAnimationFrame(animate);
+      }
+    };
+
+    // IntersectionObserver stops rAF completely when offscreen and restarts on re-entry
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isVisibleRef.current = entry.isIntersecting;
+        if (entry.isIntersecting) {
+          scheduleIfNeeded();
+        } else if (animationFrameId !== null) {
+          cancelAnimationFrame(animationFrameId);
+          animationFrameId = null;
+        }
+      },
+      { threshold: 0, rootMargin: '100px' }
+    );
+    observer.observe(canvas);
+
+    if (reducedMotion) {
+      drawStaticFrame();
+    } else {
+      animate();
+    }
 
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', resizeCanvas);
-      cancelAnimationFrame(animationFrameId);
+      if (animationFrameId !== null) {
+        cancelAnimationFrame(animationFrameId);
+      }
     };
   }, []);
 

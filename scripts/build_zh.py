@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-构建 zh/ 目录：从 正文/ 复制章节，追加章节导航和捐赠块，生成 SUMMARY.md。
+构建 zh/ 目录：从 正文/ 复制章节，追加章节导航、进度同步和捐赠块，生成 SUMMARY.md。
 
 正文/ 是唯一的 source of truth，zh/ 是构建产物（HonKit 用）。
 
@@ -11,7 +11,6 @@
 
 import argparse
 import re
-import shutil
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).parent.parent
@@ -20,7 +19,7 @@ ZH_DIR = REPO_ROOT / "zh"
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 DONATION_BLOCK_FILE = TEMPLATE_DIR / "donation_block.html"
 
-# SUMMARY.md 的分组结构（序言 + 7 个历史时期 + 特别篇）
+# SUMMARY.md 的分组结构（序言 + 7 个历史时期 + 特别篇，与 new-website/src/data/chapters.js 和 en/SUMMARY.md 完全一致）
 PERIOD_CONFIG = [
     {
         "emoji": "🌟",
@@ -55,14 +54,16 @@ PERIOD_CONFIG = [
     {
         "emoji": "🏛️",
         "title": "西装革命篇 (2018-2021)",
-        "range": (23, 26),
+        "range": (23, 27),
     },
     {
         "emoji": "🚀",
         "title": "未来可期篇 (2021-2025)",
-        "range": (27, 37),
+        "range": (28, 37),
     },
 ]
+
+SPECIAL_CHAPTER_ID = 38
 
 
 def load_donation_block() -> str:
@@ -89,11 +90,9 @@ def extract_short_title(src: Path) -> str:
     for line in src.read_text(encoding="utf-8").splitlines():
         if line.startswith("# "):
             full_title = line[2:].strip()
-            # 取最后一个中文冒号后的部分作为短标题
             if "：" in full_title:
                 return full_title.rsplit("：", 1)[-1]
             return full_title
-    # fallback: 用文件名中的标题
     return src.stem
 
 
@@ -121,10 +120,24 @@ def build_nav_block(
         links.append("  <span></span>")
 
     return (
-        '<div style="display:flex; justify-content:space-between; '
-        'margin:2em 0; padding:1em 0; border-top:1px solid #eee;">\n'
+        '<div class="chapter-nav" style="display:flex; justify-content:space-between; '
+        'flex-wrap:wrap; gap:0.75em; margin:2em 0; padding:1em 0; '
+        'border-top:1px solid rgba(128,128,128,0.25);">\n'
         + "\n".join(links)
         + "\n</div>"
+    )
+
+
+def build_progress_sync_script(chapter_id: int) -> str:
+    """生成轻量脚本：读者在 HonKit 翻阅章节时自动同步已读进度到主页 localStorage。"""
+    return (
+        "<script>(function(){try{"
+        f"var id={chapter_id};"
+        "var k='readChapters';var raw=localStorage.getItem(k);"
+        "var arr=raw?JSON.parse(raw):[];if(!Array.isArray(arr))arr=[];"
+        "if(arr.indexOf(id)===-1){arr.push(id);localStorage.setItem(k,JSON.stringify(arr));}"
+        "localStorage.setItem('lastReadChapterId',String(id));"
+        "}catch(e){}})();</script>"
     )
 
 
@@ -137,25 +150,30 @@ def find_chapters() -> list[tuple[int | None, str, Path]]:
     for f in sorted(CHAPTERS_DIR.glob("*.md")):
         if "历史版本" in str(f) or f.name == "README.md":
             continue
-        # 尝试提取编号
         m = re.match(r"(\d+)_(.*?)\.md", f.name)
         if m:
             num = int(m.group(1))
             title = m.group(2)
             chapters.append((num, title, f))
         elif f.name.startswith("特别篇"):
-            # 特别篇无编号
             title = f.stem
             chapters.append((None, title, f))
     return chapters
 
 
-def build_chapter_file(src: Path, donation_block: str, nav_block: str) -> str:
-    """读取章节源文件，追加章节导航和捐赠块（如果尚未包含）"""
+def build_chapter_file(
+    src: Path,
+    donation_block: str,
+    nav_block: str,
+    chapter_id: int | None = None,
+) -> str:
+    """读取章节源文件，追加章节导航、捐赠块与阅读进度同步脚本"""
     content = src.read_text(encoding="utf-8")
     if not has_donation_block(content):
-        # 导航放在捐赠块之前
-        content = content.rstrip() + "\n\n" + nav_block + "\n\n" + donation_block
+        parts = [content.rstrip(), nav_block, donation_block]
+        if chapter_id is not None:
+            parts.append(build_progress_sync_script(chapter_id))
+        content = "\n\n".join(p for p in parts if p)
     return content
 
 
@@ -163,7 +181,6 @@ def build_summary(chapters: list[tuple[int | None, str, Path]]) -> str:
     """生成 SUMMARY.md"""
     lines = ["# 比特币那些事儿", "", "* [关于这本书](INTRO.md)", ""]
 
-    # 按编号分组
     numbered = {num: (title, f) for num, title, f in chapters if num is not None}
     specials = [(title, f) for num, title, f in chapters if num is None]
 
@@ -180,7 +197,6 @@ def build_summary(chapters: list[tuple[int | None, str, Path]]) -> str:
 
         lines.append("")
 
-    # 特别篇
     if specials:
         lines.append("---")
         lines.append("")
@@ -201,31 +217,27 @@ def main():
 
     donation_block = load_donation_block()
 
-    # 清理 zh/ 中旧的构建产物（仅删除章节 md 和 SUMMARY.md）
     if not args.dry_run:
         for f in ZH_DIR.glob("*.md"):
-            # 保留 INTRO.md, README.md（HonKit 静态配置）
             if f.name in ("INTRO.md", "README.md"):
                 continue
             f.unlink()
             print(f"  Cleaned: zh/{f.name}")
 
-    # 预提取每个章节的短标题（用于导航链接）
     short_titles = {src.name: extract_short_title(src) for _, _, src in chapters}
 
-    # 复制章节到 zh/，注入上一章/下一章导航
     count = 0
     for i, (num, title, src) in enumerate(chapters):
-        # 确定上一章/下一章
         prev_file = chapters[i - 1][2].name if i > 0 else None
         prev_title = short_titles.get(prev_file) if prev_file else None
         next_file = chapters[i + 1][2].name if i < len(chapters) - 1 else None
         next_title = short_titles.get(next_file) if next_file else None
 
         nav_block = build_nav_block(prev_file, prev_title, next_file, next_title)
+        chapter_id = num if num is not None else SPECIAL_CHAPTER_ID
 
         dest = ZH_DIR / src.name
-        content = build_chapter_file(src, donation_block, nav_block)
+        content = build_chapter_file(src, donation_block, nav_block, chapter_id=chapter_id)
 
         if args.dry_run:
             print(f"  [DRY RUN] Would write: zh/{src.name} ({len(content)} chars)")
@@ -234,14 +246,13 @@ def main():
             print(f"  Built: zh/{src.name}")
         count += 1
 
-    # 生成 SUMMARY.md
     summary = build_summary(chapters)
     summary_path = ZH_DIR / "SUMMARY.md"
     if args.dry_run:
         print(f"  [DRY RUN] Would write: zh/SUMMARY.md ({len(summary)} chars)")
     else:
         summary_path.write_text(summary, encoding="utf-8")
-        print(f"  Built: zh/SUMMARY.md")
+        print("  Built: zh/SUMMARY.md")
 
     print(f"\nDone: {count} chapters + SUMMARY.md")
 

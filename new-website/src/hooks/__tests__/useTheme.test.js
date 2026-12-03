@@ -42,7 +42,13 @@ describe('useTheme', () => {
 
   it('persists theme to localStorage on toggle', () => {
     const { result } = renderHook(() => useTheme())
+    expect(localStorage.getItem('theme')).toBeNull()
     act(() => result.current.toggleTheme())
     expect(localStorage.getItem('theme')).toBe('dark')
+  })
+
+  it('does not write localStorage on initial mount so system theme remains active', () => {
+    renderHook(() => useTheme())
+    expect(localStorage.getItem('theme')).toBeNull()
   })
 })

@@ -3,6 +3,7 @@ export const timelineEvents = [
   {
     year: 1976,
     date: '1976',
+    chapterId: 1,
     title: {
       zh: '哈耶克发表《货币的非国家化》',
       en: 'Hayek publishes "Denationalisation of Money"'
@@ -17,6 +18,7 @@ export const timelineEvents = [
   {
     year: 1982,
     date: '1982',
+    chapterId: 1,
     title: {
       zh: '大卫·乔姆提出盲签名技术',
       en: 'David Chaum proposes blind signature'
@@ -31,6 +33,7 @@ export const timelineEvents = [
   {
     year: 1990,
     date: '1990',
+    chapterId: 1,
     title: {
       zh: 'DigiCash 成立',
       en: 'DigiCash founded'
@@ -45,6 +48,7 @@ export const timelineEvents = [
   {
     year: 1992,
     date: '1992',
+    chapterId: 2,
     title: {
       zh: '密码朋克邮件列表创建',
       en: 'Cypherpunk mailing list created'
@@ -59,6 +63,7 @@ export const timelineEvents = [
   {
     year: 2008,
     date: '2008-10-31',
+    chapterId: 3,
     title: {
       zh: '比特币白皮书发布',
       en: 'Bitcoin whitepaper published'
@@ -73,6 +78,7 @@ export const timelineEvents = [
   {
     year: 2009,
     date: '2009-01-03',
+    chapterId: 3,
     title: {
       zh: '比特币创世区块',
       en: 'Bitcoin Genesis Block'
@@ -87,6 +93,7 @@ export const timelineEvents = [
   {
     year: 2009,
     date: '2009-01-12',
+    chapterId: 4,
     title: {
       zh: '第一笔比特币交易',
       en: 'First Bitcoin transaction'
@@ -101,6 +108,7 @@ export const timelineEvents = [
   {
     year: 2010,
     date: '2010-05-22',
+    chapterId: 6,
     title: {
       zh: '比特币披萨日',
       en: 'Bitcoin Pizza Day'
@@ -115,6 +123,7 @@ export const timelineEvents = [
   {
     year: 2010,
     date: '2010-07-18',
+    chapterId: 10,
     title: {
       zh: 'Mt.Gox 交易所成立',
       en: 'Mt.Gox exchange founded'
@@ -129,6 +138,7 @@ export const timelineEvents = [
   {
     year: 2010,
     date: '2010-12-12',
+    chapterId: 8,
     title: {
       zh: '中本聪最后一次出现',
       en: 'Satoshi\'s last appearance'
@@ -143,6 +153,7 @@ export const timelineEvents = [
   {
     year: 2011,
     date: '2011-02',
+    chapterId: 11,
     title: {
       zh: '比特币价格首次达到1美元',
       en: 'Bitcoin reaches $1'
@@ -157,6 +168,7 @@ export const timelineEvents = [
   {
     year: 2011,
     date: '2011-02',
+    chapterId: 9,
     title: {
       zh: '丝绸之路上线',
       en: 'Silk Road launches'
@@ -171,6 +183,7 @@ export const timelineEvents = [
   {
     year: 2013,
     date: '2013-03',
+    chapterId: 14,
     title: {
       zh: '塞浦路斯金融危机',
       en: 'Cyprus financial crisis'
@@ -185,6 +198,7 @@ export const timelineEvents = [
   {
     year: 2013,
     date: '2013-12',
+    chapterId: 16,
     title: {
       zh: '中国禁止金融机构比特币交易',
       en: 'China bans Bitcoin trading for financial institutions'
@@ -199,6 +213,7 @@ export const timelineEvents = [
   {
     year: 2014,
     date: '2014-02',
+    chapterId: 17,
     title: {
       zh: 'Mt.Gox 破产',
       en: 'Mt.Gox bankruptcy'
@@ -213,6 +228,7 @@ export const timelineEvents = [
   {
     year: 2017,
     date: '2017-08-01',
+    chapterId: 21,
     title: {
       zh: '比特币现金(BCH)分叉',
       en: 'Bitcoin Cash (BCH) fork'
@@ -227,6 +243,7 @@ export const timelineEvents = [
   {
     year: 2017,
     date: '2017-12',
+    chapterId: 22,
     title: {
       zh: '比特币突破2万美元',
       en: 'Bitcoin breaks $20,000'
@@ -241,6 +258,7 @@ export const timelineEvents = [
   {
     year: 2020,
     date: '2020-05-11',
+    chapterId: 24,
     title: {
       zh: '第三次减半',
       en: 'Third halving'
@@ -255,6 +273,7 @@ export const timelineEvents = [
   {
     year: 2020,
     date: '2020-08',
+    chapterId: 25,
     title: {
       zh: 'MicroStrategy 购入比特币',
       en: 'MicroStrategy buys Bitcoin'
@@ -269,6 +288,7 @@ export const timelineEvents = [
   {
     year: 2021,
     date: '2021-02',
+    chapterId: 25,
     title: {
       zh: '特斯拉购入15亿美元比特币',
       en: 'Tesla buys $1.5B Bitcoin'
@@ -283,6 +303,7 @@ export const timelineEvents = [
   {
     year: 2021,
     date: '2021-09-07',
+    chapterId: 28,
     title: {
       zh: '萨尔瓦多采用比特币为法币',
       en: 'El Salvador adopts Bitcoin as legal tender'
@@ -297,13 +318,14 @@ export const timelineEvents = [
   {
     year: 2021,
     date: '2021-11',
+    chapterId: 30,
     title: {
       zh: '比特币突破6.9万美元',
       en: 'Bitcoin breaks $69,000'
     },
     description: {
-      zh: '历史最高价格',
-      en: 'All-time high price'
+      zh: '当轮牛市峰值，随后加密信用泡沫开启清算',
+      en: '2021 bull-cycle peak before the crypto credit unwind'
     },
     category: 'price',
     importance: 'high'
@@ -311,6 +333,7 @@ export const timelineEvents = [
   {
     year: 2024,
     date: '2024-01-10',
+    chapterId: 33,
     title: {
       zh: '现货ETF获批',
       en: 'Spot ETF approved'
@@ -325,6 +348,7 @@ export const timelineEvents = [
   {
     year: 2024,
     date: '2024-12',
+    chapterId: 35,
     title: {
       zh: '比特币突破10万美元',
       en: 'Bitcoin breaks $100,000'

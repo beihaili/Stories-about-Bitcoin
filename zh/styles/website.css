@@ -1,0 +1,27 @@
+/* Reading ergonomics & consistent theme support across White, Sepia, and Night modes */
+.markdown-section {
+  line-height: 1.85;
+  font-size: 1.05em;
+}
+
+.markdown-section img {
+  border-radius: 8px;
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-section a {
+  color: #d97706;
+}
+
+.color-theme-2 .markdown-section a {
+  color: #f7931a;
+}
+
+.markdown-section .support-box code {
+  word-break: break-all;
+}
+
+.chapter-nav a {
+  font-weight: 600;
+}

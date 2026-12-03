@@ -1,15 +1,18 @@
 {
   "title": "Stories about Bitcoin",
   "author": "beihaili",
-  "description": "A bilingual Bitcoin history book — 36 chapters covering 1976-2025, in literary narrative style",
+  "description": "A bilingual Bitcoin history book — 39 chapters across 9 periods covering 1976-2025, in literary narrative style",
   "language": "en",
   "structure": {
     "readme": "INTRO.md"
   },
+  "styles": {
+    "website": "styles/website.css"
+  },
   "variables": {
     "version": "Complete Edition",
-    "status": "36 chapters completed",
-    "chapters": 36,
-    "lastUpdate": "2026-03"
+    "status": "39 chapters completed",
+    "chapters": 39,
+    "lastUpdate": "2026-12"
   }
 }
