@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="feed.xsl"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Stories about Bitcoin</title>
+    <link>https://beihaili.github.io/Stories-about-Bitcoin/?lang=en</link>
+    <description>An open-source bilingual ebook telling Bitcoin's 1976–2025 history across 39 chapters and 9 periods in literary narrative style.</description>
+    <language>en</language>
+    <lastBuildDate>Fri, 04 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <atom:link href="https://beihaili.github.io/Stories-about-Bitcoin/feed-en.xml" rel="self" type="application/rss+xml"/>
+
+    <item>
+      <title>Prologue: A Beam of Idealism Illuminating Reality</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/00_prologue_a_beam_of_idealistic_light.html</link>
+      <description>Philosophical Reflections on Ideals vs Reality</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/00_prologue_a_beam_of_idealistic_light.html</guid>
+    </item>
+
+    <item>
+      <title>Genesis: Prophecy and Failure</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/01_genesis_prophecy_and_failure.html</link>
+      <description>Hayek's Prophecy and Chaum's Lonely Ark</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/01_genesis_prophecy_and_failure.html</guid>
+    </item>
+
+    <item>
+      <title>Genesis: The Cypherpunk Technology Puzzle</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/02_genesis_the_cypherpunk_technical_puzzle.html</link>
+      <description>Technical Accumulation, Cypherpunk Movement</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/02_genesis_the_cypherpunk_technical_puzzle.html</guid>
+    </item>
+
+    <item>
+      <title>Genesis: Crisis and Creation</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html</link>
+      <description>Financial Crisis and the Birth of Bitcoin</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html</guid>
+    </item>
+
+    <item>
+      <title>First Steps: The First Believer</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html</link>
+      <description>Hal Finney's Legacy Story</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html</guid>
+    </item>
+
+    <item>
+      <title>First Steps: Community and Tools</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/05_first_steps_community_and_tools.html</link>
+      <description>BitcoinTalk Forum and Tool Ecosystem</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/05_first_steps_community_and_tools.html</guid>
+    </item>
+
+    <item>
+      <title>First Steps: Value Discovery</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html</link>
+      <description>Historic Breakthrough from Priceless to Priced</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html</guid>
+    </item>
+
+    <item>
+      <title>First Steps: First Crisis and Recovery</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/07_first_steps_the_first_crisis_and_recovery.html</link>
+      <description>The Most Daring Network Rollback in History</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/07_first_steps_the_first_crisis_and_recovery.html</guid>
+    </item>
+
+    <item>
+      <title>First Steps: Satoshi's Mysterious Departure</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/08_first_steps_satoshis_mysterious_departure.html</link>
+      <description>The Greatest Exit in the Digital Age</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/08_first_steps_satoshis_mysterious_departure.html</guid>
+    </item>
+
+    <item>
+      <title>Rising Storm: First Collision of Ideals and Reality</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/09_rising_storm_the_first_collision_of_ideals_and_reality.html</link>
+      <description>Silk Road's Controversy and Impact</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/09_rising_storm_the_first_collision_of_ideals_and_reality.html</guid>
+    </item>
+
+    <item>
+      <title>Rising Storm: Rise of the Mt.Gox Empire</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/10_rising_storm_the_rise_of_the_mt_gox_empire.html</link>
+      <description>From Technical Experiment to Business Empire</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/10_rising_storm_the_rise_of_the_mt_gox_empire.html</guid>
+    </item>
+
+    <item>
+      <title>Rising Storm: First Bubble</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/11_rising_storm_the_first_bubble.html</link>
+      <description>From Media Storm to Rational Return</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/11_rising_storm_the_first_bubble.html</guid>
+    </item>
+
+    <item>
+      <title>Rising Storm: Hash Power Revolution</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/12_rising_storm_the_hash_power_revolution.html</link>
+      <description>Mining Evolution from CPU to GPU</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/12_rising_storm_the_hash_power_revolution.html</guid>
+    </item>
+
+    <item>
+      <title>Rising Storm: Ecosystem Emergence</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/13_rising_storm_ecosystem_emergence.html</link>
+      <description>Payment Services and Global Network Effects</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/13_rising_storm_ecosystem_emergence.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: The Cyprus Moment</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/14_undercurrents_the_cyprus_moment.html</link>
+      <description>Financial Crisis Drives Safe-Haven Demand</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/14_undercurrents_the_cyprus_moment.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: Washington's Scrutiny</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/15_undercurrents_washingtons_scrutiny.html</link>
+      <description>Initial Formation of US Regulatory Framework</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/15_undercurrents_washingtons_scrutiny.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: China Policy Rollercoaster</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/16_undercurrents_chinas_policy_rollercoaster.html</link>
+      <description>From Enthusiastic Embrace to Regulatory Tightening</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/16_undercurrents_chinas_policy_rollercoaster.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: The Fall of Mt.Gox</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/17_undercurrents_the_fall_of_mt_gox.html</link>
+      <description>Empire Collapse and Industry Shock</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/17_undercurrents_the_fall_of_mt_gox.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: Global Regulatory Divergence</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/18_undercurrents_global_regulatory_divergence.html</link>
+      <description>Divergent Development of National Regulatory Positions</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/18_undercurrents_global_regulatory_divergence.html</guid>
+    </item>
+
+    <item>
+      <title>Undercurrents: Scaling Debate Emerges</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/19_undercurrents_the_scaling_debate_emerges.html</link>
+      <description>Beginning of the Block Size Debate</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/19_undercurrents_the_scaling_debate_emerges.html</guid>
+    </item>
+
+    <item>
+      <title>Civil War: Scaling War Intensifies</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/20_civil_war_the_scaling_war_intensifies.html</link>
+      <description>Community Split and Technical Route Debate</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/20_civil_war_the_scaling_war_intensifies.html</guid>
+    </item>
+
+    <item>
+      <title>Civil War: Bitcoin Independence Day</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html</link>
+      <description>SegWit Activation and BCH Fork</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html</guid>
+    </item>
+
+    <item>
+      <title>Civil War: Price Frenzy and Speculative Bubble</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/22_civil_war_price_frenzy_and_speculative_bubble.html</link>
+      <description>$20K Breakthrough and Market Frenzy</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/22_civil_war_price_frenzy_and_speculative_bubble.html</guid>
+    </item>
+
+    <item>
+      <title>Suit Revolution: Awakening of Institutions</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/23_suit_revolution_the_awakening_of_institutions.html</link>
+      <description>Traditional Financial Institutions Enter</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/23_suit_revolution_the_awakening_of_institutions.html</guid>
+    </item>
+
+    <item>
+      <title>Suit Revolution: Safe-Haven Shift During COVID-19</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/24_suit_revolution_safe_haven_shift_during_covid19.html</link>
+      <description>Digital Gold Narrative Triggered by Pandemic</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/24_suit_revolution_safe_haven_shift_during_covid19.html</guid>
+    </item>
+
+    <item>
+      <title>Suit Revolution: Institutional Entry Milestone</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html</link>
+      <description>Historic Decisions by MicroStrategy and Tesla</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html</guid>
+    </item>
+
+    <item>
+      <title>Suit Revolution: The Great Mining Migration</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/26_suit_revolution_the_great_mining_migration.html</link>
+      <description>China Mining Ban and Global Hashrate Redistribution</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/26_suit_revolution_the_great_mining_migration.html</guid>
+    </item>
+
+    <item>
+      <title>Suit Revolution: Lightning Strikes</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/27_suit_revolution_lightning_strikes.html</link>
+      <description>From Whitepaper to Street Payments</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/27_suit_revolution_lightning_strikes.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: El Salvador Pioneer</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/28_future_promise_the_el_salvador_pioneer.html</link>
+      <description>World's First Bitcoin Legal Tender Country</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/28_future_promise_the_el_salvador_pioneer.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: New Geopolitical Variable</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/29_future_promise_the_new_geopolitical_variable.html</link>
+      <description>Bitcoin's Role in International Politics</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/29_future_promise_the_new_geopolitical_variable.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: Domino Collapse</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/30_future_promise_the_domino_collapse.html</link>
+      <description>Terra, 3AC, Celsius Chain Reaction</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/30_future_promise_the_domino_collapse.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: Trust Shattered Again</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/31_future_promise_trust_shattered_again.html</link>
+      <description>FTX Collapse and Industry Trust Crisis</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/31_future_promise_trust_shattered_again.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: The Inscription Storm</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html</link>
+      <description>Taproot, Ordinals, and Bitcoin's Identity Crisis</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: Historic ETF Breakthrough</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/33_future_promise_the_historic_etf_breakthrough.html</link>
+      <description>Milestone Moment of Spot ETF Approval</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/33_future_promise_the_historic_etf_breakthrough.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: Election and Strategic Reserve</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/34_future_promise_the_election_and_strategic_reserve.html</link>
+      <description>Bitcoin Becomes a US Election Issue</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/34_future_promise_the_election_and_strategic_reserve.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: $100K Breakthrough</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/35_future_promise_the_100k_breakthrough.html</link>
+      <description>Price Milestone and Mainstream Adoption</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/35_future_promise_the_100k_breakthrough.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: The Absent Ones</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/36_future_promise_the_absent_ones.html</link>
+      <description>Tribute to Pioneers Who Couldn't Witness Today</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/36_future_promise_the_absent_ones.html</guid>
+    </item>
+
+    <item>
+      <title>Future Promise: The Light Still Burns</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/37_future_promise_the_light_still_burns.html</link>
+      <description>The Final Chapter and the Future of Bitcoin</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/37_future_promise_the_light_still_burns.html</guid>
+    </item>
+
+    <item>
+      <title>Special: Charlie Kirk's Bitcoin Journey</title>
+      <link>https://beihaili.github.io/Stories-about-Bitcoin/en/special_charlie_kirks_bitcoin_journey.html</link>
+      <description>Tribute to a Bitcoin Community Pioneer</description>
+      <guid isPermaLink="true">https://beihaili.github.io/Stories-about-Bitcoin/en/special_charlie_kirks_bitcoin_journey.html</guid>
+    </item>
+
+  </channel>
+</rss>

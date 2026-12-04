@@ -206,7 +206,9 @@ const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
                 Nostr
               </a>
               <a
-                href="/Stories-about-Bitcoin/feed.xml"
+                href={lang === 'en' ? '/Stories-about-Bitcoin/feed-en.xml' : '/Stories-about-Bitcoin/feed.xml'}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center gap-3 text-sm opacity-85 hover:opacity-100 hover:text-bitcoin-orange transition-all focus-ring rounded"
               >
                 <FaRss className="text-lg" aria-hidden="true" />

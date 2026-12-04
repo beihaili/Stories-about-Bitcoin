@@ -33,10 +33,16 @@ describe('Footer', () => {
     expect(twitterLink).toHaveAttribute('href', 'https://twitter.com/bhbtc1337')
   })
 
-  it('renders RSS feed link', () => {
-    render(<Footer lang="zh" />)
-    const rssLink = screen.getByText('RSS').closest('a')
-    expect(rssLink).toHaveAttribute('href', '/Stories-about-Bitcoin/feed.xml')
+  it('renders language-aware RSS feed links opening in a new tab', () => {
+    const { rerender } = render(<Footer lang="zh" />)
+    const zhRssLink = screen.getByText('RSS').closest('a')
+    expect(zhRssLink).toHaveAttribute('href', '/Stories-about-Bitcoin/feed.xml')
+    expect(zhRssLink).toHaveAttribute('target', '_blank')
+
+    rerender(<Footer lang="en" />)
+    const enRssLink = screen.getByText('RSS').closest('a')
+    expect(enRssLink).toHaveAttribute('href', '/Stories-about-Bitcoin/feed-en.xml')
+    expect(enRssLink).toHaveAttribute('target', '_blank')
   })
 
   it('renders Nostr link', () => {

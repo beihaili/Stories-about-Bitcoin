@@ -66,22 +66,36 @@ class WebsiteMetadataTests(unittest.TestCase):
         chapters = sync_site_feeds.parse_chapters_js()
         self.assertEqual(len(chapters), 39)
 
-        feed_text = (sync_site_feeds.PUBLIC_DIR / "feed.xml").read_text(encoding="utf-8")
+        feed_zh_text = (sync_site_feeds.PUBLIC_DIR / "feed.xml").read_text(encoding="utf-8")
+        feed_en_text = (sync_site_feeds.PUBLIC_DIR / "feed-en.xml").read_text(encoding="utf-8")
+        feed_xsl_text = (sync_site_feeds.PUBLIC_DIR / "feed.xsl").read_text(encoding="utf-8")
         sitemap_text = (sync_site_feeds.PUBLIC_DIR / "sitemap.xml").read_text(encoding="utf-8")
 
-        # Valid XML & exact synced content with zero broken escape artifacts
-        feed_root = ET.fromstring(feed_text)
+        # Valid XML/XSL & human-readable stylesheet attached to both RSS feeds
+        feed_zh_root = ET.fromstring(feed_zh_text)
+        feed_en_root = ET.fromstring(feed_en_text)
+        ET.fromstring(feed_xsl_text)
         sitemap_root = ET.fromstring(sitemap_text)
 
-        self.assertEqual(len(feed_root.findall("./channel/item")), 39)
-        self.assertNotIn("\\.", feed_text)
-        self.assertNotIn("Satoshi\\", feed_text)
+        self.assertIn('<?xml-stylesheet type="text/xsl" href="feed.xsl"?>', feed_zh_text)
+        self.assertIn('<?xml-stylesheet type="text/xsl" href="feed.xsl"?>', feed_en_text)
+
+        self.assertEqual(len(feed_zh_root.findall("./channel/item")), 39)
+        self.assertEqual(len(feed_en_root.findall("./channel/item")), 39)
+        self.assertNotIn("\\.", feed_zh_text)
+        self.assertNotIn("Satoshi\\", feed_en_text)
+
+        zh_links = [el.text for el in feed_zh_root.findall("./channel/item/link")]
+        en_links = [el.text for el in feed_en_root.findall("./channel/item/link")]
+        self.assertTrue(all("/zh/" in url for url in zh_links))
+        self.assertTrue(all("/en/" in url for url in en_links))
 
         ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         urls = [el.text for el in sitemap_root.findall("sm:url/sm:loc", ns)]
         self.assertEqual(len(urls), 39 * 2 + 3)
 
-        self.assertEqual(feed_text, sync_site_feeds.build_feed_xml(chapters))
+        self.assertEqual(feed_zh_text, sync_site_feeds.build_feed_xml(chapters, lang="zh"))
+        self.assertEqual(feed_en_text, sync_site_feeds.build_feed_xml(chapters, lang="en"))
         self.assertEqual(sitemap_text, sync_site_feeds.build_sitemap_xml(chapters))
 
 

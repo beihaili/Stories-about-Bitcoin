@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
 从 new-website/src/data/chapters.js 自动同步生成:
-  - new-website/public/feed.xml
+  - new-website/public/feed.xml      (中文 RSS 2.0，附带 feed.xsl 可视化预览)
+  - new-website/public/feed-en.xml   (英文 RSS 2.0，附带 feed.xsl 可视化预览)
   - new-website/public/sitemap.xml
 
-避免手工维护导致 404 链接、章节数量过时或转义错误。
+避免手工维护导致 404 链接、章节数量过时、转义错误或裸 XML 难懂。
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ REPO_ROOT = Path(__file__).parent.parent
 CHAPTERS_JS = REPO_ROOT / "new-website" / "src" / "data" / "chapters.js"
 PUBLIC_DIR = REPO_ROOT / "new-website" / "public"
 SITE_URL = "https://beihaili.github.io/Stories-about-Bitcoin"
-LASTMOD = "2026-12-03"
+LASTMOD = "2026-12-04"
+LAST_BUILD_DATE = "Fri, 04 Dec 2026 00:00:00 GMT"
 
 
 def _unescape_js_string(raw: str) -> str:
@@ -44,7 +46,6 @@ def parse_chapters_js(path: Path = CHAPTERS_JS) -> list[dict]:
     end = text.index("\n];", start)
     body = text[start:end]
 
-    # Split chapter objects cleanly on id: <n>,
     chunks = re.split(r"(?=\{\s*\n\s*id:\s*\d+,)", body)
     parsed = []
     for chunk in chunks:
@@ -72,22 +73,38 @@ def encode_url_path(path: str) -> str:
     return quote(path, safe="/._-")
 
 
-def build_feed_xml(chapters: list[dict]) -> str:
+def build_feed_xml(chapters: list[dict], lang: str = "zh") -> str:
+    is_en = lang == "en"
+    feed_filename = "feed-en.xml" if is_en else "feed.xml"
+    channel_title = (
+        "Stories about Bitcoin" if is_en else "比特币那些事儿"
+    )
+    channel_link = f"{SITE_URL}/?lang=en" if is_en else f"{SITE_URL}/"
+    channel_desc = (
+        "An open-source bilingual ebook telling Bitcoin's 1976–2025 history across 39 chapters and 9 periods in literary narrative style."
+        if is_en
+        else "用《明朝那些事儿》风格讲述 1976–2025 年比特币历史的开源双语电子书，全书 39 章、跨越 9 个时期。"
+    )
+    channel_lang = "en" if is_en else "zh-CN"
+
     lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
+        '<?xml-stylesheet type="text/xsl" href="feed.xsl"?>',
         '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
         "  <channel>",
-        "    <title>比特币那些事儿 | Stories about Bitcoin</title>",
-        f"    <link>{SITE_URL}/</link>",
-        "    <description>用《明朝那些事儿》风格讲述1976-2025年比特币历史的39章开源双语电子书。An open-source bilingual ebook telling Bitcoin's history across 39 chapters and 9 periods.</description>",
-        "    <language>zh-CN</language>",
-        f'    <atom:link href="{SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>',
+        f"    <title>{escape(channel_title)}</title>",
+        f"    <link>{escape(channel_link)}</link>",
+        f"    <description>{escape(channel_desc)}</description>",
+        f"    <language>{channel_lang}</language>",
+        f"    <lastBuildDate>{LAST_BUILD_DATE}</lastBuildDate>",
+        f'    <atom:link href="{SITE_URL}/{feed_filename}" rel="self" type="application/rss+xml"/>',
     ]
 
     for ch in chapters:
-        full_url = f"{SITE_URL}{encode_url_path(ch['link_zh'])}"
-        title = escape(f"{ch['title_zh']} | {ch['title_en']}")
-        desc = escape(f"{ch['summary_zh']}。{ch['summary_en']}.")
+        link_path = ch["link_en"] if is_en else ch["link_zh"]
+        full_url = f"{SITE_URL}{encode_url_path(link_path)}"
+        title = escape(ch["title_en"] if is_en else ch["title_zh"])
+        desc = escape(ch["summary_en"] if is_en else ch["summary_zh"])
         lines.extend(
             [
                 "",
@@ -168,12 +185,17 @@ def build_sitemap_xml(chapters: list[dict]) -> str:
 
 def main():
     chapters = parse_chapters_js()
-    feed_xml = build_feed_xml(chapters)
+    feed_zh = build_feed_xml(chapters, lang="zh")
+    feed_en = build_feed_xml(chapters, lang="en")
     sitemap_xml = build_sitemap_xml(chapters)
 
-    (PUBLIC_DIR / "feed.xml").write_text(feed_xml, encoding="utf-8")
+    (PUBLIC_DIR / "feed.xml").write_text(feed_zh, encoding="utf-8")
+    (PUBLIC_DIR / "feed-en.xml").write_text(feed_en, encoding="utf-8")
     (PUBLIC_DIR / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
-    print(f"Synced feed.xml ({len(chapters)} items) and sitemap.xml ({len(chapters) * 2 + 3} URLs)")
+    print(
+        f"Synced feed.xml ({len(chapters)} zh items), "
+        f"feed-en.xml ({len(chapters)} en items), and sitemap.xml ({len(chapters) * 2 + 3} URLs)"
+    )
 
 
 if __name__ == "__main__":
