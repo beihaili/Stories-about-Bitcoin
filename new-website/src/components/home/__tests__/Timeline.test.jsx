@@ -88,6 +88,39 @@ describe('Timeline', () => {
     })
   })
 
+  describe('interactive on-chain artifacts', () => {
+    it('filters to verified on-chain artifacts with inspector panels expanded', async () => {
+      const user = userEvent.setup()
+      const artifactEvents = timelineEvents.filter(e => Boolean(e.artifact))
+      render(<Timeline lang="zh" />)
+
+      await user.click(screen.getByRole('button', { name: new RegExp(`链上文物 \\(${artifactEvents.length}\\)`) }))
+      expect(screen.getAllByRole('listitem')).toHaveLength(artifactEvents.length)
+      expect(screen.getByTestId('artifact-panel-0')).toBeInTheDocument()
+      expect(screen.getByTestId('artifact-decoded-0')).toHaveTextContent(/The Times 03\/Jan\/2009/)
+    })
+
+    it('toggles Genesis coinbase between decoded ASCII and raw hex bytes', async () => {
+      const user = userEvent.setup()
+      render(<Timeline lang="en" />)
+
+      // Expand Genesis Block artifact inspector from default key view
+      await user.click(screen.getByRole('button', { name: /On-Chain Artifact · Block #0/ }))
+      expect(screen.getByTestId('artifact-decoded-0')).toHaveTextContent(
+        'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks'
+      )
+
+      await user.click(screen.getByRole('button', { name: 'Raw Hex Bytes' }))
+      expect(screen.getByTestId('artifact-raw-hex-0')).toHaveTextContent(/^04ffff001d010445/)
+
+      const verifyLink = screen.getByRole('link', { name: 'Verify on mempool.space' })
+      expect(verifyLink).toHaveAttribute(
+        'href',
+        'https://mempool.space/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'
+      )
+    })
+  })
+
   describe('accessibility & layout', () => {
     it('has a list with localized aria-label', () => {
       render(<Timeline />)

@@ -88,7 +88,20 @@ export const timelineEvents = [
       en: 'First Bitcoin block mined, Bitcoin network officially launched'
     },
     category: 'milestone',
-    importance: 'critical'
+    importance: 'critical',
+    artifact: {
+      kind: 'coinbase',
+      blockHeight: 0,
+      blockHash: '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f',
+      txid: '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b',
+      rawHex: '04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73',
+      decodedMessage: 'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks',
+      fact: {
+        zh: '中本聪将当天《泰晤士报》头版标题刻入 Coinbase 字节，既是时间戳，也是对银行救助体系的宣言。',
+        en: 'Satoshi embedded The Times front-page headline inside the coinbase script as both a timestamp and a manifesto.'
+      },
+      explorerUrl: 'https://mempool.space/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'
+    }
   },
   {
     year: 2009,
@@ -103,7 +116,18 @@ export const timelineEvents = [
       en: 'Satoshi sends 10 BTC to Hal Finney'
     },
     category: 'milestone',
-    importance: 'high'
+    importance: 'high',
+    artifact: {
+      kind: 'tx',
+      blockHeight: 170,
+      blockHash: '00000000d1145790a8694403d4063f323d499e655c83426834d4ce2f8dd4a2ee',
+      txid: 'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16',
+      fact: {
+        zh: '区块 #170 中的点对点转账：10 BTC 转给哈尔·芬尼，40 BTC 找零回中本聪地址。',
+        en: 'Peer-to-peer transfer in Block #170: 10 BTC sent to Hal Finney with 40 BTC returned as change.'
+      },
+      explorerUrl: 'https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16'
+    }
   },
   {
     year: 2010,
@@ -118,7 +142,18 @@ export const timelineEvents = [
       en: '10,000 BTC for two pizzas, first real-world transaction'
     },
     category: 'milestone',
-    importance: 'high'
+    importance: 'high',
+    artifact: {
+      kind: 'tx',
+      blockHeight: 57043,
+      blockHash: '00000000152340ca42227603908689183edc47355204e7aca59383b0aaac1fd8',
+      txid: 'a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d',
+      fact: {
+        zh: '程序员 Laszlo Hanyecz 聚合多笔早期挖矿 UTXO 支付 10,000 BTC，为比特币确立了首次现实世界定价。',
+        en: 'Laszlo Hanyecz consolidated early mining UTXOs to pay 10,000 BTC, establishing Bitcoin\'s first real-world price.'
+      },
+      explorerUrl: 'https://mempool.space/tx/a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d'
+    }
   },
   {
     year: 2010,
@@ -181,6 +216,31 @@ export const timelineEvents = [
     importance: 'medium'
   },
   {
+    year: 2012,
+    date: '2012-11-28',
+    chapterId: 12,
+    title: {
+      zh: '第一次减半',
+      en: 'First halving'
+    },
+    description: {
+      zh: '区块奖励首次由 50 BTC 降至 25 BTC，代码稀缺性首次经受考验',
+      en: 'Block subsidy drops from 50 to 25 BTC, proving programmatic scarcity in practice'
+    },
+    category: 'technology',
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 210000,
+      blockHash: '000000000000048b95347e83192f69cf0366076336c639f9b7228e9ba171342e',
+      fact: {
+        zh: '由 SlushPool 挖出的里程碑区块，开启了每 210,000 个区块一次的四年供应周期。',
+        en: 'Mined by SlushPool, inaugurating Bitcoin\'s four-year issuance schedule every 210,000 blocks.'
+      },
+      explorerUrl: 'https://mempool.space/block/000000000000048b95347e83192f69cf0366076336c639f9b7228e9ba171342e'
+    }
+  },
+  {
     year: 2013,
     date: '2013-03',
     chapterId: 14,
@@ -226,6 +286,31 @@ export const timelineEvents = [
     importance: 'critical'
   },
   {
+    year: 2016,
+    date: '2016-07-09',
+    chapterId: 20,
+    title: {
+      zh: '第二次减半',
+      en: 'Second halving'
+    },
+    description: {
+      zh: '区块奖励降至 12.5 BTC，扩容辩论进入白热化阶段',
+      en: 'Block subsidy drops to 12.5 BTC as the blocksize war intensifies'
+    },
+    category: 'technology',
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 420000,
+      blockHash: '000000000000000002cce816c0ab2c5c269cb081896b7dcb34b8422d6b74ffa1',
+      fact: {
+        zh: '包含 1,257 笔交易的减半区块，标志着比特币总供应量完成前四分之三的发行。',
+        en: 'Containing 1,257 transactions, this halving block marked 75% of all 21 million BTC mined.'
+      },
+      explorerUrl: 'https://mempool.space/block/000000000000000002cce816c0ab2c5c269cb081896b7dcb34b8422d6b74ffa1'
+    }
+  },
+  {
     year: 2017,
     date: '2017-08-01',
     chapterId: 21,
@@ -238,7 +323,42 @@ export const timelineEvents = [
       en: 'Scaling debate leads to hard fork'
     },
     category: 'technology',
-    importance: 'high'
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 478558,
+      blockHash: '0000000000000000011865af4122fe3b144e2cbeea86142e8ff2fb4107352d43',
+      fact: {
+        zh: 'BTC 与 BCH 共享的最后一个共同祖先区块；从下一区块起两条链永久分道扬镳。',
+        en: 'The final common ancestor block shared by BTC and BCH before the two chains permanently diverged.'
+      },
+      explorerUrl: 'https://mempool.space/block/0000000000000000011865af4122fe3b144e2cbeea86142e8ff2fb4107352d43'
+    }
+  },
+  {
+    year: 2017,
+    date: '2017-08-24',
+    chapterId: 21,
+    title: {
+      zh: '隔离见证(SegWit)激活',
+      en: 'SegWit activation'
+    },
+    description: {
+      zh: '修复交易延展性并为闪电网络铺平道路的里程碑软分叉',
+      en: 'Landmark soft fork fixing transaction malleability and unlocking the Lightning Network'
+    },
+    category: 'technology',
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 481824,
+      blockHash: '0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893',
+      fact: {
+        zh: '社区用户软分叉（UASF）推动下的协议胜利，首次将见证数据与交易签名结构解耦。',
+        en: 'A protocol victory driven by community nodes (UASF), decoupling witness signatures from txids.'
+      },
+      explorerUrl: 'https://mempool.space/block/0000000000000000001c8018d9cb3b742ef25114f27563e3fc4a1902167f9893'
+    }
   },
   {
     year: 2017,
@@ -268,7 +388,20 @@ export const timelineEvents = [
       en: 'Block reward reduced to 6.25 BTC'
     },
     category: 'technology',
-    importance: 'high'
+    importance: 'high',
+    artifact: {
+      kind: 'coinbase',
+      blockHeight: 629999,
+      blockHash: '0000000000000000000d656be18bb095db1b23bd797266b0ac3ba720b1962b1e',
+      txid: 'aed3754889f65dff83504fd0a8b78e1b69fc22c5396c67df23b0e607bf4e0d67',
+      rawHex: '03ef9c0952f09f909f4e5954696d65732030392f4170722f3230323020576974682024322e335420496e6a656374696f6e2c20466564277320506c616e2046617220457863656564732032303038205265736375652020144d696e6564200500ba5e4800',
+      decodedMessage: 'NYTimes 09/Apr/2020 With $2.3T Injection, Fed\'s Plan Far Exceeds 2008 Rescue',
+      fact: {
+        zh: '减半前夕最后一个 12.5 BTC 区块（#629,999）由鱼池刻入《纽约时报》美联储 2.3 万亿救市标题，跨越十一年隔空致敬创世区块。',
+        en: 'In the final 12.5 BTC block (#629,999) right before halving #630,000, f2pool inscribed a NYTimes Fed-stimulus headline echoing Satoshi\'s Genesis Block.'
+      },
+      explorerUrl: 'https://mempool.space/block/0000000000000000000d656be18bb095db1b23bd797266b0ac3ba720b1962b1e'
+    }
   },
   {
     year: 2020,
@@ -331,6 +464,31 @@ export const timelineEvents = [
     importance: 'high'
   },
   {
+    year: 2021,
+    date: '2021-11-14',
+    chapterId: 32,
+    title: {
+      zh: 'Taproot 升级激活',
+      en: 'Taproot upgrade activates'
+    },
+    description: {
+      zh: '引入 Schnorr 签名与 MAST 脚本树，为隐私、复杂合约与铭文生态奠定基础',
+      en: 'Brings Schnorr signatures and MAST to mainnet, unlocking better privacy, smart contracts, and Ordinals'
+    },
+    category: 'technology',
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 709632,
+      blockHash: '0000000000000000000687bca986194dc2c1f949318629b44bb54ec0a94d8244',
+      fact: {
+        zh: '比特币自 2017 年 SegWit 以来最重要的一次协议升级，引入 bc1p Taproot 地址格式。',
+        en: 'Bitcoin\'s most significant protocol upgrade since SegWit, introducing bc1p Taproot addresses.'
+      },
+      explorerUrl: 'https://mempool.space/block/0000000000000000000687bca986194dc2c1f949318629b44bb54ec0a94d8244'
+    }
+  },
+  {
     year: 2024,
     date: '2024-01-10',
     chapterId: 33,
@@ -344,6 +502,31 @@ export const timelineEvents = [
     },
     category: 'institutional',
     importance: 'critical'
+  },
+  {
+    year: 2024,
+    date: '2024-04-20',
+    chapterId: 34,
+    title: {
+      zh: '第四次减半',
+      en: 'Fourth halving'
+    },
+    description: {
+      zh: '区块奖励降至 3.125 BTC，比特币年化通胀率首次低于黄金',
+      en: 'Block subsidy drops to 3.125 BTC, pushing Bitcoin\'s annualized issuance rate below gold'
+    },
+    category: 'technology',
+    importance: 'high',
+    artifact: {
+      kind: 'block',
+      blockHeight: 840000,
+      blockHash: '0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5',
+      fact: {
+        zh: '由 ViaBTC 挖出的历史性减半区块，单块矿工手续费创下逾 37.6 BTC 的纪录。',
+        en: 'Mined by ViaBTC, this historic halving block captured over 37.6 BTC in transaction fees.'
+      },
+      explorerUrl: 'https://mempool.space/block/0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5'
+    }
   },
   {
     year: 2024,
@@ -400,4 +583,9 @@ export const getYearRange = () => {
     min: Math.min(...years),
     max: Math.max(...years)
   };
+};
+
+// 获取包含可验证链上文物的历史事件
+export const getArtifactEvents = () => {
+  return timelineEvents.filter(event => Boolean(event.artifact));
 };
