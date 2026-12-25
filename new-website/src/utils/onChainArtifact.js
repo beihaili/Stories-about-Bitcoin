@@ -52,7 +52,7 @@ const SCRIPT_OPCODES = {
 };
 
 function normalizeHex(hex) {
-  if (typeof hex !== 'string') return '';
+  if (typeof hex !== 'string' || hex.length > MAX_HEX_CHARS * 2) return '';
   const cleaned = hex.trim().replace(/^0x/i, '').replace(/\s+/g, '');
   if (
     !cleaned ||
@@ -78,7 +78,14 @@ function bytesToHex(bytes) {
 }
 
 function isSafePrintableCodePoint(cp) {
-  if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp <= 0x9f)) {
+  if (
+    cp < 0x20 ||
+    cp === 0x7f ||
+    (cp >= 0x80 && cp <= 0x9f) ||
+    (cp >= 0xfdd0 && cp <= 0xfdef) ||
+    (cp & 0xffff) === 0xfffe ||
+    (cp & 0xffff) === 0xffff
+  ) {
     return false;
   }
   return !INVISIBLE_CODEPOINT_REGEX.test(String.fromCodePoint(cp));
@@ -417,17 +424,63 @@ export function isValidHex64(hash) {
   return typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash);
 }
 
+function isBlockedExplorerHost(hostname) {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  if (!host || host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const inner = host.slice(1, -1);
+    if (
+      inner === '::1' ||
+      inner === '::' ||
+      inner.startsWith('fe80:') ||
+      inner.startsWith('fc') ||
+      inner.startsWith('fd') ||
+      inner.startsWith('::ffff:')
+    ) {
+      return true;
+    }
+    return false;
+  }
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 100 && b >= 64 && b <= 127)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Validate an external block explorer URL (must use https://).
+ * Validate an external block explorer URL (must use https:// and a public host).
  * @param {string} url
  * @returns {boolean}
  */
 export function isSafeExplorerUrl(url) {
   if (typeof url !== 'string' || !url.trim()) return false;
-  if (/[\s\p{Cc}\p{Cf}]/u.test(url)) return false;
+  if (/[\s\p{Cc}\p{Cf}\\]/u.test(url)) return false;
+  const schemeIdx = url.indexOf('://');
+  if (schemeIdx === -1) return false;
+  const rest = url.slice(schemeIdx + 3);
+  const authorityEnd = rest.search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
+  if (!authority || authority.includes('@')) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
+    return (
+      parsed.protocol === 'https:' &&
+      !parsed.username &&
+      !parsed.password &&
+      !isBlockedExplorerHost(parsed.hostname)
+    );
   } catch {
     return false;
   }
@@ -439,7 +492,8 @@ export function isSafeExplorerUrl(url) {
  * @returns {string}
  */
 export function formatHashShort(hash) {
-  if (typeof hash !== 'string' || hash.length <= 24) return hash || '';
+  if (typeof hash !== 'string') return '';
+  if (hash.length <= 24) return hash;
   return `${hash.slice(0, 12)}…${hash.slice(-10)}`;
 }
 
@@ -449,6 +503,7 @@ export function formatHashShort(hash) {
  * @returns {string}
  */
 export function formatBlockHeight(height) {
-  if (typeof height !== 'number' || !Number.isInteger(height) || height < 0) return '';
-  return `#${height.toLocaleString('en-US')}`;
+  if (typeof height !== 'number' || !Number.isSafeInteger(height) || height < 0) return '';
+  const clean = height === 0 ? 0 : height;
+  return `#${clean.toLocaleString('en-US')}`;
 }

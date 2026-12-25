@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
@@ -22,22 +23,74 @@ SITE_URL = "https://beihaili.github.io/Stories-about-Bitcoin"
 LASTMOD = "2026-12-04"
 LAST_BUILD_DATE = "Fri, 04 Dec 2026 00:00:00 GMT"
 
+_JS_UNESCAPE_RE = re.compile(r"\\(['\"\\])")
+_XML_ILLEGAL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
 
 def _unescape_js_string(raw: str) -> str:
-    return raw.replace("\\'", "'").replace('\\"', '"').replace("\\\\", "\\")
+    return _JS_UNESCAPE_RE.sub(lambda m: m.group(1), raw)
+
+
+def _sanitize_xml_text(text: str) -> str:
+    cleaned = _XML_ILLEGAL_RE.sub("", str(text))
+    return escape(cleaned)
+
+
+def _extract_braced_object(block: str, start_brace: int) -> str:
+    depth = 0
+    in_quote: str | None = None
+    i = start_brace
+    n = len(block)
+    while i < n:
+        ch = block[i]
+        if in_quote is not None:
+            if ch == "\\" and i + 1 < n:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+            i += 1
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return block[start_brace + 1 : i]
+        i += 1
+    raise ValueError("Unclosed object literal in chapter block")
+
+
+def _extract_js_string_field(inner: str, key: str) -> str:
+    m = re.search(rf"\b{re.escape(key)}\s*:\s*(['\"])", inner)
+    if not m:
+        raise ValueError(f"Missing {key} string in {inner}")
+    quote_ch = m.group(1)
+    i = m.end()
+    n = len(inner)
+    chars: list[str] = []
+    while i < n:
+        ch = inner[i]
+        if ch == "\\" and i + 1 < n:
+            chars.append(ch)
+            chars.append(inner[i + 1])
+            i += 2
+            continue
+        if ch == quote_ch:
+            return _unescape_js_string("".join(chars))
+        chars.append(ch)
+        i += 1
+    raise ValueError(f"Unterminated {key} string in {inner}")
 
 
 def _extract_lang_block(block: str, field: str) -> tuple[str, str]:
-    pattern = rf"{field}:\s*\{{(.*?)\}}"
-    m = re.search(pattern, block, re.DOTALL)
+    m = re.search(rf"\b{re.escape(field)}\s*:\s*\{{", block)
     if not m:
         raise ValueError(f"Missing field {field} in chapter block")
-    inner = m.group(1)
-    zh_m = re.search(r"zh:\s*'((?:\\'|[^'])*)'", inner)
-    en_m = re.search(r"en:\s*'((?:\\'|[^'])*)'", inner)
-    if not zh_m or not en_m:
-        raise ValueError(f"Missing zh/en string in {field}: {inner}")
-    return _unescape_js_string(zh_m.group(1)), _unescape_js_string(en_m.group(1))
+    inner = _extract_braced_object(block, m.end() - 1)
+    return _extract_js_string_field(inner, "zh"), _extract_js_string_field(inner, "en")
 
 
 def parse_chapters_js(path: Path = CHAPTERS_JS) -> list[dict]:
@@ -70,6 +123,15 @@ def parse_chapters_js(path: Path = CHAPTERS_JS) -> list[dict]:
 
 
 def encode_url_path(path: str) -> str:
+    if not isinstance(path, str) or not path.startswith("/") or path.startswith("//"):
+        raise ValueError(f"Unsafe relative URL path: {path!r}")
+    if "\\" in path or ".." in path.split("/"):
+        raise ValueError(f"Unsafe traversal or backslash in URL path: {path!r}")
+    if any(
+        ord(ch) < 0x20 or ord(ch) == 0x7F or unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp")
+        for ch in path
+    ):
+        raise ValueError(f"Control or invisible char in URL path: {path!r}")
     return quote(path, safe="/._-")
 
 
@@ -92,19 +154,19 @@ def build_feed_xml(chapters: list[dict], lang: str = "zh") -> str:
         '<?xml-stylesheet type="text/xsl" href="feed.xsl"?>',
         '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
         "  <channel>",
-        f"    <title>{escape(channel_title)}</title>",
-        f"    <link>{escape(channel_link)}</link>",
-        f"    <description>{escape(channel_desc)}</description>",
+        f"    <title>{_sanitize_xml_text(channel_title)}</title>",
+        f"    <link>{_sanitize_xml_text(channel_link)}</link>",
+        f"    <description>{_sanitize_xml_text(channel_desc)}</description>",
         f"    <language>{channel_lang}</language>",
         f"    <lastBuildDate>{LAST_BUILD_DATE}</lastBuildDate>",
-        f'    <atom:link href="{SITE_URL}/{feed_filename}" rel="self" type="application/rss+xml"/>',
+        f'    <atom:link href="{_sanitize_xml_text(f"{SITE_URL}/{feed_filename}")}" rel="self" type="application/rss+xml"/>',
     ]
 
     for ch in chapters:
         link_path = ch["link_en"] if is_en else ch["link_zh"]
-        full_url = f"{SITE_URL}{encode_url_path(link_path)}"
-        title = escape(ch["title_en"] if is_en else ch["title_zh"])
-        desc = escape(ch["summary_en"] if is_en else ch["summary_zh"])
+        full_url = _sanitize_xml_text(f"{SITE_URL}{encode_url_path(link_path)}")
+        title = _sanitize_xml_text(ch["title_en"] if is_en else ch["title_zh"])
+        desc = _sanitize_xml_text(ch["summary_en"] if is_en else ch["summary_zh"])
         lines.extend(
             [
                 "",
@@ -155,7 +217,7 @@ def build_sitemap_xml(chapters: list[dict]) -> str:
     ]
 
     for ch in chapters:
-        url = f"{SITE_URL}{encode_url_path(ch['link_zh'])}"
+        url = _sanitize_xml_text(f"{SITE_URL}{encode_url_path(ch['link_zh'])}")
         lines.extend(
             [
                 "  <url>",
@@ -168,7 +230,7 @@ def build_sitemap_xml(chapters: list[dict]) -> str:
 
     lines.extend(["", "  <!-- English Chapters -->"])
     for ch in chapters:
-        url = f"{SITE_URL}{encode_url_path(ch['link_en'])}"
+        url = _sanitize_xml_text(f"{SITE_URL}{encode_url_path(ch['link_en'])}")
         lines.extend(
             [
                 "  <url>",

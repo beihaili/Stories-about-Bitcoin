@@ -97,6 +97,27 @@ def extract_short_title(src: Path) -> str:
     return src.stem
 
 
+def _validate_nav_filename(filename: str) -> str:
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or filename.startswith(("/", "\\"))
+        or ":" in filename
+        or "\\" in filename
+        or ".." in filename.split("/")
+        or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in filename)
+    ):
+        raise ValueError(f"Unsafe navigation filename: {filename!r}")
+    return filename
+
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _sanitize_nav_title(title: str) -> str:
+    return html.escape(_CONTROL_CHAR_RE.sub("", title), quote=True)
+
+
 def build_nav_block(
     prev_file: str | None,
     prev_title: str | None,
@@ -109,15 +130,17 @@ def build_nav_block(
     """
     links = []
     if prev_file and prev_title:
-        href = html.escape(re.sub(r"\.md$", ".html", prev_file), quote=True)
-        safe_prev_title = html.escape(prev_title, quote=True)
+        clean_prev = _validate_nav_filename(prev_file)
+        href = html.escape(re.sub(r"\.md$", ".html", clean_prev), quote=True)
+        safe_prev_title = _sanitize_nav_title(prev_title)
         links.append(f'  <a href="{href}">&larr; 上一章：{safe_prev_title}</a>')
     else:
         links.append("  <span></span>")
 
     if next_file and next_title:
-        href = html.escape(re.sub(r"\.md$", ".html", next_file), quote=True)
-        safe_next_title = html.escape(next_title, quote=True)
+        clean_next = _validate_nav_filename(next_file)
+        href = html.escape(re.sub(r"\.md$", ".html", clean_next), quote=True)
+        safe_next_title = _sanitize_nav_title(next_title)
         links.append(f'  <a href="{href}">下一章：{safe_next_title} &rarr;</a>')
     else:
         links.append("  <span></span>")
@@ -133,6 +156,8 @@ def build_nav_block(
 
 def build_progress_sync_script(chapter_id: int) -> str:
     """生成轻量脚本：读者在 HonKit 翻阅章节时自动同步已读进度到主页 localStorage。"""
+    if not isinstance(chapter_id, int) or isinstance(chapter_id, bool) or chapter_id < 0:
+        raise ValueError(f"chapter_id must be a non-negative int, got {chapter_id!r}")
     return (
         "<script>(function(){try{"
         f"var id={chapter_id};"
