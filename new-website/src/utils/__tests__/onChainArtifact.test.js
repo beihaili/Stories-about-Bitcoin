@@ -26,10 +26,14 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       expect(decoded).toContain('🐟NYTimes 09/Apr/2020');
     });
 
-    it('replaces control bytes, invalid UTF-8, and bidi/zero-width spoofing chars with dots', () => {
+    it('replaces control bytes, invalid UTF-8, and bidi/zero-width/tag spoofing chars with dots', () => {
       // C0 (2) + AB (2) + DEL (1) + C1 (2B->1) + RLO (3B->1) + ZWSP (3B->1) + truncated f0 9f (2B->2)
       const payload = '001f41427fc280e280aee2808bf09f';
       expect(decodeHexToAscii(payload)).toBe('··AB······');
+
+      // U+00AD, U+061C, U+180E, U+2060, U+2028, U+2029, U+E0041 (tag smuggling), U+FFF9
+      const spoofing = 'c2add89ce1a08ee281a0e280a8e280a9f3a08181efbfb94f4b';
+      expect(decodeHexToAscii(spoofing)).toBe('········OK');
     });
 
     it('handles malformed, odd-length, empty, 0x-only, non-string, and oversized hex safely', () => {
@@ -127,9 +131,19 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       const truncatedHeader = decodeBitcoinScriptHex('4d01');
       expect(truncatedHeader.ok).toBe(true);
       expect(truncatedHeader.truncated).toBe(true);
+      expect(truncatedHeader.tokens[0]).toMatchObject({
+        op: 'OP_PUSHDATA2',
+        truncatedHeader: true,
+        byteLength: 0,
+      });
+
+      // Literal middle dot U+00B7 (c2 b7) must not be confused with invalid-byte replacement
+      const literalDot = decodeBitcoinScriptHex('6a06c2b741424344');
+      expect(literalDot.ok).toBe(true);
+      expect(literalDot.extractedTexts).toEqual(['·ABCD']);
     });
 
-    it('decodes BIP34 height from Block #629,999 coinbase and handles Genesis #0 safely', () => {
+    it('decodes minimal BIP34 heights including 4-byte >= 8,388,608 and rejects non-minimal/negative encodings', () => {
       const cb629999 = decodeCoinbaseHex(
         '03ef9c0952f09f909f4e5954696d65732030392f4170722f3230323020576974682024322e335420496e6a656374696f6e2c20466564277320506c616e2046617220457863656564732032303038205265736375652020144d696e6564200500ba5e4800'
       );
@@ -137,9 +151,22 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       expect(cb629999.bip34Height).toBe(629999);
       expect(cb629999.readableText).toContain('🐟NYTimes');
 
+      // Genesis #0 nBits push
       const cb0 = decodeCoinbaseHex('04ffff001d0104455468652054696d6573');
       expect(cb0.ok).toBe(true);
       expect(cb0.bip34Height).toBeNull();
+
+      // Valid minimal CScriptNum boundaries
+      expect(decodeCoinbaseHex('017f').bip34Height).toBe(127);
+      expect(decodeCoinbaseHex('028000').bip34Height).toBe(128);
+      expect(decodeCoinbaseHex('03ffff7f').bip34Height).toBe(8388607);
+      expect(decodeCoinbaseHex('0400008000').bip34Height).toBe(8388608);
+      expect(decodeCoinbaseHex('0480969800').bip34Height).toBe(10000000);
+
+      // Non-minimal and negative encodings must return null
+      for (const badHex of ['0100', '0180', '0181', '0101', '0110', '020100', '027f00', '04ef9c0900', '0400000080']) {
+        expect(decodeCoinbaseHex(badHex).bip34Height).toBeNull();
+      }
     });
   });
 
@@ -148,6 +175,8 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       expect(isValidHex64('a'.repeat(64))).toBe(true);
       expect(isValidHex64('A'.repeat(64))).toBe(false);
       expect(isSafeExplorerUrl('https://mempool.space/block/0')).toBe(true);
+      expect(isSafeExplorerUrl('https://user:pass@mempool.space/block/0')).toBe(false);
+      expect(isSafeExplorerUrl('https://mempool.space/block/0\n')).toBe(false);
       expect(isSafeExplorerUrl('javascript:alert(1)')).toBe(false);
       expect(isSafeExplorerUrl('http://mempool.space')).toBe(false);
       expect(formatBlockHeight(0)).toBe('#0');

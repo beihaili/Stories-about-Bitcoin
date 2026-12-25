@@ -77,6 +77,8 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
         copied: '已复制',
         decodedTab: 'UTF-8 / ASCII 解码',
         hexTab: '原始 Hex 字节',
+        decodedPrefix: '解码',
+        blockLabel: '区块',
         coinbaseLabel: 'Coinbase 铭文',
         bip34Verified: `BIP34 高度校验 ${formatBlockHeight(artifact.blockHeight)} ✓`,
         verifyLink: '在 mempool.space 验证',
@@ -89,6 +91,8 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
         copied: 'Copied',
         decodedTab: 'Decoded UTF-8 / ASCII',
         hexTab: 'Raw Hex Bytes',
+        decodedPrefix: 'Decoded',
+        blockLabel: 'Block',
         coinbaseLabel: 'Coinbase Inscription',
         bip34Verified: `BIP34 Height ${formatBlockHeight(artifact.blockHeight)} ✓`,
         verifyLink: 'Verify on mempool.space',
@@ -101,11 +105,11 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
           aria-expanded={expanded}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-bitcoin-orange/15 hover:bg-bitcoin-orange/30 text-bitcoin-lightGold border border-bitcoin-gold/40 transition-colors focus-ring"
+          className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-bitcoin-orange/15 hover:bg-bitcoin-orange/30 text-bitcoin-lightGold border border-bitcoin-gold/40 transition-colors focus-ring text-left"
         >
-          <FaCube className="text-[11px] text-bitcoin-orange" aria-hidden="true" />
-          <span>{labels.badge}</span>
-          <span className="text-[10px] opacity-80">
+          <FaCube className="text-[11px] text-bitcoin-orange shrink-0" aria-hidden="true" />
+          <span className="whitespace-nowrap">{labels.badge}</span>
+          <span className="text-[10px] opacity-80 whitespace-nowrap">
             {expanded ? `· ${labels.hide}` : `· ${labels.inspect}`}
           </span>
         </button>
@@ -243,7 +247,7 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
                     &ldquo;{artifact.decodedMessage}&rdquo;
                   </p>
                   <p className="font-mono text-[10px] text-white/55 break-all">
-                    Decoded: {decodedLive}
+                    {labels.decodedPrefix}: {decodedLive}
                   </p>
                   {hasVerifiedBip34 && (
                     <p className="font-mono text-[10px] text-emerald-300/90">
@@ -258,7 +262,7 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
           {/* Explorer Link */}
           <div className="pt-0.5 flex items-center justify-between gap-2 flex-wrap">
             <span className="font-mono text-[11px] text-white/60">
-              Block {formatBlockHeight(artifact.blockHeight)}
+              {labels.blockLabel} {formatBlockHeight(artifact.blockHeight)}
             </span>
             {safeExplorerUrl && (
               <a
@@ -411,10 +415,10 @@ const Timeline = ({ lang = 'zh', onReadChapter }) => {
                 className={`relative mb-8 md:mb-10 flex items-center ${
                   isLeft ? 'md:justify-start' : 'md:justify-end'
                 } justify-start`}
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 1, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true }}
-                transition={{ delay: Math.min(index * 0.04, 0.25) }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ duration: 0.25 }}
               >
                 {/* Content */}
                 <div

@@ -5,12 +5,7 @@
  */
 
 const MAX_HEX_CHARS = 524288; // 256 KiB byte cap to guard UI/CPU against malformed multi-MB pastes
-const BANNED_FORMAT_CODEPOINTS = new Set([
-  0x200b, 0x200c, 0x200d, 0x200e, 0x200f,
-  0x202a, 0x202b, 0x202c, 0x202d, 0x202e,
-  0x2066, 0x2067, 0x2068, 0x2069,
-  0xfeff,
-]);
+const INVISIBLE_CODEPOINT_REGEX = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 const SCRIPT_OPCODES = {
   0x00: 'OP_0',
@@ -86,22 +81,16 @@ function isSafePrintableCodePoint(cp) {
   if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp <= 0x9f)) {
     return false;
   }
-  if (BANNED_FORMAT_CODEPOINTS.has(cp)) {
-    return false;
-  }
-  return true;
+  return !INVISIBLE_CODEPOINT_REGEX.test(String.fromCodePoint(cp));
 }
 
-/**
- * Decode raw bytes into readable UTF-8 / printable ASCII text,
- * replacing invalid UTF-8 bytes, control bytes, and invisible/bidi characters with '·'.
- * @param {Uint8Array} bytes
- * @returns {string}
- */
-export function decodeBytesToReadableText(bytes) {
-  if (!(bytes instanceof Uint8Array) || bytes.length === 0) return '';
+function decodeBytesWithStatus(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length === 0) {
+    return { text: '', hasReplacement: false };
+  }
 
   let output = '';
+  let hasReplacement = false;
   let i = 0;
 
   while (i < bytes.length) {
@@ -109,7 +98,12 @@ export function decodeBytesToReadableText(bytes) {
 
     // ASCII
     if (b0 < 0x80) {
-      output += b0 >= 0x20 && b0 <= 0x7e ? String.fromCharCode(b0) : '·';
+      if (b0 >= 0x20 && b0 <= 0x7e) {
+        output += String.fromCharCode(b0);
+      } else {
+        output += '·';
+        hasReplacement = true;
+      }
       i += 1;
       continue;
     }
@@ -134,6 +128,7 @@ export function decodeBytesToReadableText(bytes) {
 
     if (seqLen === 0 || i + seqLen > bytes.length) {
       output += '·';
+      hasReplacement = true;
       i += 1;
       continue;
     }
@@ -155,15 +150,31 @@ export function decodeBytesToReadableText(bytes) {
       (cp >= 0xd800 && cp <= 0xdfff)
     ) {
       output += '·';
+      hasReplacement = true;
       i += 1;
       continue;
     }
 
-    output += isSafePrintableCodePoint(cp) ? String.fromCodePoint(cp) : '·';
+    if (isSafePrintableCodePoint(cp)) {
+      output += String.fromCodePoint(cp);
+    } else {
+      output += '·';
+      hasReplacement = true;
+    }
     i += seqLen;
   }
 
-  return output;
+  return { text: output, hasReplacement };
+}
+
+/**
+ * Decode raw bytes into readable UTF-8 / printable ASCII text,
+ * replacing invalid UTF-8 bytes, control bytes, and invisible/bidi characters with '·'.
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function decodeBytesToReadableText(bytes) {
+  return decodeBytesWithStatus(bytes).text;
 }
 
 /**
@@ -251,21 +262,31 @@ export function decodeBitcoinScriptHex(hex) {
       const slice = bytes.slice(offset, offset + len);
       if (slice.length < len) truncated = true;
       offset += slice.length;
-      const text = decodeBytesToReadableText(slice);
-      if (slice.length >= 4 && !text.includes('·')) {
-        extractedTexts.push(text);
+      const decoded = decodeBytesWithStatus(slice);
+      if (slice.length >= 4 && !decoded.hasReplacement) {
+        extractedTexts.push(decoded.text);
       }
       tokens.push({
         kind: 'data',
         op: `OP_PUSHBYTES_${len}`,
         byteLength: slice.length,
         hex: bytesToHex(slice),
-        text,
+        text: decoded.text,
       });
     } else if (opcode === 0x4c || opcode === 0x4d || opcode === 0x4e) {
       const sizeBytes = opcode === 0x4c ? 1 : opcode === 0x4d ? 2 : 4;
+      const opName =
+        opcode === 0x4c ? 'OP_PUSHDATA1' : opcode === 0x4d ? 'OP_PUSHDATA2' : 'OP_PUSHDATA4';
       if (offset + sizeBytes > bytes.length) {
         truncated = true;
+        tokens.push({
+          kind: 'data',
+          op: opName,
+          byteLength: 0,
+          hex: '',
+          text: '',
+          truncatedHeader: true,
+        });
         break;
       }
       let len = 0;
@@ -278,17 +299,17 @@ export function decodeBitcoinScriptHex(hex) {
       if (readLen < len) truncated = true;
       const slice = bytes.slice(offset, offset + readLen);
       offset += readLen;
-      const text = decodeBytesToReadableText(slice);
-      if (slice.length >= 4 && !text.includes('·')) {
-        extractedTexts.push(text);
+      const decoded = decodeBytesWithStatus(slice);
+      if (slice.length >= 4 && !decoded.hasReplacement) {
+        extractedTexts.push(decoded.text);
       }
       tokens.push({
         kind: 'data',
-        op: opcode === 0x4c ? 'OP_PUSHDATA1' : opcode === 0x4d ? 'OP_PUSHDATA2' : 'OP_PUSHDATA4',
+        op: opName,
         byteLength: slice.length,
         declaredLength: len,
         hex: bytesToHex(slice),
-        text,
+        text: decoded.text,
       });
     } else {
       tokens.push({
@@ -356,17 +377,20 @@ export function decodeCoinbaseHex(hex) {
   const bytes = hexToBytes(cleaned);
   let bip34Height = null;
 
-  // BIP34 (post-block 227,835): first byte is push length 1..4 for little-endian CScriptNum height
+  // BIP34 (post-block 227,835): minimal positive little-endian CScriptNum height push (1..4 bytes)
   if (bytes.length >= 2 && bytes[0] >= 1 && bytes[0] <= 4 && 1 + bytes[0] <= bytes.length) {
     const len = bytes[0];
-    // Genesis block starts with 04ffff001d (nBits 0x1d00ffff, negative/high in CScriptNum or > 500k)
-    // Only decode BIP34 height if push length is 1..3 or 4 bytes representing plausible height (<= 50M)
     let val = 0;
     for (let i = 0; i < len; i += 1) {
       val += bytes[1 + i] * 256 ** i;
     }
     const lastByte = bytes[len];
-    if ((lastByte & 0x80) === 0 && val > 0 && val < 50_000_000 && !(len === 4 && val > 5_000_000)) {
+    const isPositive = (lastByte & 0x80) === 0;
+    // Reject non-minimal trailing 0x00 padding (unless required to keep MSB 0x80 positive)
+    const isMinimalZeroPad = len === 1 || lastByte !== 0x00 || (bytes[len - 1] & 0x80) !== 0;
+    // Heights 1..16 must use OP_1..OP_16 in minimal CScriptNum encoding
+    const isMinimalSmallInt = len > 1 || val > 16;
+    if (isPositive && isMinimalZeroPad && isMinimalSmallInt && val > 0 && val < 50_000_000) {
       bip34Height = val;
     }
   }
@@ -395,9 +419,10 @@ export function isValidHex64(hash) {
  */
 export function isSafeExplorerUrl(url) {
   if (typeof url !== 'string' || !url.trim()) return false;
+  if (/[\s\p{Cc}\p{Cf}]/u.test(url)) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:';
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
