@@ -34,6 +34,14 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       // U+00AD, U+061C, U+180E, U+2060, U+2028, U+2029, U+E0041 (tag smuggling), U+FFF9
       const spoofing = 'c2add89ce1a08ee281a0e280a8e280a9f3a08181efbfb94f4b';
       expect(decodeHexToAscii(spoofing)).toBe('········OK');
+
+      // Overlong UTF-8 (c0af, e080af, f08080af), UTF-16 surrogate (eda080), >U+10FFFF (f4908080), bad continuation (f09f4142)
+      expect(decodeHexToAscii('c0af41')).toBe('··A');
+      expect(decodeHexToAscii('e080af41')).toBe('···A');
+      expect(decodeHexToAscii('f08080af41')).toBe('····A');
+      expect(decodeHexToAscii('eda08041')).toBe('···A');
+      expect(decodeHexToAscii('f490808041')).toBe('····A');
+      expect(decodeHexToAscii('f09f4142')).toBe('··AB');
     });
 
     it('handles malformed, odd-length, empty, 0x-only, non-string, and oversized hex safely', () => {
@@ -79,10 +87,38 @@ describe('onChainArtifact adversarial & protocol tests', () => {
         size: 3,
         canonical: false,
       });
+      expect(readCompactSize(Uint8Array.of(0xfd, 0xfc, 0x00))).toEqual({
+        ok: true,
+        value: 252n,
+        size: 3,
+        canonical: false,
+      });
+      expect(readCompactSize(Uint8Array.of(0xfe, 0xff, 0xff, 0x00, 0x00))).toEqual({
+        ok: true,
+        value: 65535n,
+        size: 5,
+        canonical: false,
+      });
       expect(readCompactSize(Uint8Array.of(0xfe, 0x00, 0x00, 0x01, 0x00))).toEqual({
         ok: true,
         value: 65536n,
         size: 5,
+        canonical: true,
+      });
+      expect(
+        readCompactSize(Uint8Array.of(0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00))
+      ).toEqual({
+        ok: true,
+        value: 4294967295n,
+        size: 9,
+        canonical: false,
+      });
+      expect(
+        readCompactSize(Uint8Array.of(0xff, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00))
+      ).toEqual({
+        ok: true,
+        value: 4294967296n,
+        size: 9,
         canonical: true,
       });
       expect(readCompactSize(Uint8Array.of(0xff, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00))).toEqual({
@@ -157,14 +193,31 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       expect(cb0.bip34Height).toBeNull();
 
       // Valid minimal CScriptNum boundaries
+      expect(decodeCoinbaseHex('0111').bip34Height).toBe(17);
       expect(decodeCoinbaseHex('017f').bip34Height).toBe(127);
       expect(decodeCoinbaseHex('028000').bip34Height).toBe(128);
+      expect(decodeCoinbaseHex('03008000').bip34Height).toBe(32768);
       expect(decodeCoinbaseHex('03ffff7f').bip34Height).toBe(8388607);
       expect(decodeCoinbaseHex('0400008000').bip34Height).toBe(8388608);
       expect(decodeCoinbaseHex('0480969800').bip34Height).toBe(10000000);
 
-      // Non-minimal and negative encodings must return null
-      for (const badHex of ['0100', '0180', '0181', '0101', '0110', '020100', '027f00', '04ef9c0900', '0400000080']) {
+      // Non-minimal, out-of-range, truncated, and negative encodings must return null
+      for (const badHex of [
+        '0100',
+        '0180',
+        '0181',
+        '0101',
+        '0110',
+        '020000',
+        '020100',
+        '027f00',
+        '03ff7f00',
+        '04ef9c0900',
+        '0400000080',
+        '04ffffff7f',
+        '04000080',
+        '050000000001',
+      ]) {
         expect(decodeCoinbaseHex(badHex).bip34Height).toBeNull();
       }
     });
@@ -177,6 +230,10 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       expect(isSafeExplorerUrl('https://mempool.space/block/0')).toBe(true);
       expect(isSafeExplorerUrl('https://user:pass@mempool.space/block/0')).toBe(false);
       expect(isSafeExplorerUrl('https://mempool.space/block/0\n')).toBe(false);
+      expect(isSafeExplorerUrl('https://mempool.space/\u200bblock/0')).toBe(false);
+      expect(isSafeExplorerUrl('https://mempool.space/\u202eblock/0')).toBe(false);
+      expect(isSafeExplorerUrl('https://mempool.space/\u{e0041}block/0')).toBe(false);
+      expect(isSafeExplorerUrl('https://mempool.space/\x01block/0')).toBe(false);
       expect(isSafeExplorerUrl('javascript:alert(1)')).toBe(false);
       expect(isSafeExplorerUrl('http://mempool.space')).toBe(false);
       expect(formatBlockHeight(0)).toBe('#0');

@@ -152,7 +152,11 @@ class WebsiteMetadataTests(unittest.TestCase):
             '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
             "<title>T</title><link>https://example.com/</link><description>D</description>"
             "<language>en</language>"
-            "<item><title>XSS</title><link>javascript:alert(1)</link><description>Bad</description></item>"
+            "<item><title>JS</title><link>javascript:alert(1)</link><description>Bad</description></item>"
+            "<item><title>DATA</title><link>data:text/html,&lt;script&gt;alert(2)&lt;/script&gt;</link><description>Bad</description></item>"
+            "<item><title>VBS</title><link>vbscript:msgbox(3)</link><description>Bad</description></item>"
+            "<item><title>PROTO_REL</title><link>//evil.example/x</link><description>Bad</description></item>"
+            "<item><title>OK</title><link>https://bhbtc.xyz/story</link><description>Good</description></item>"
             "</channel></rss>"
         )
         res = subprocess.run(
@@ -164,6 +168,10 @@ class WebsiteMetadataTests(unittest.TestCase):
         )
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertNotIn("javascript:alert(1)", res.stdout)
+        self.assertNotIn("data:text/html", res.stdout)
+        self.assertNotIn("vbscript:msgbox(3)", res.stdout)
+        self.assertNotIn("//evil.example/x", res.stdout)
+        self.assertIn('href="https://bhbtc.xyz/story"', res.stdout)
 
 
 if __name__ == "__main__":
