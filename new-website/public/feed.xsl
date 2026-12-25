@@ -399,11 +399,12 @@
 
             <ul class="chapter-list">
               <xsl:for-each select="/rss/channel/item">
+                <xsl:variable name="itemLink" select="string(link)"/>
                 <li class="chapter-item">
                   <a target="_blank" rel="noopener noreferrer">
-                    <xsl:if test="starts-with(link, 'https://') or starts-with(link, 'http://')">
+                    <xsl:if test="((starts-with($itemLink, 'https://') and string-length($itemLink) &gt; 8) or (starts-with($itemLink, 'http://') and string-length($itemLink) &gt; 7)) and not(contains($itemLink, '@')) and not(contains($itemLink, ' ')) and not(contains($itemLink, '&#9;')) and not(contains($itemLink, '&#10;')) and not(contains($itemLink, '&#13;'))">
                       <xsl:attribute name="href">
-                        <xsl:value-of select="link"/>
+                        <xsl:value-of select="$itemLink"/>
                       </xsl:attribute>
                     </xsl:if>
                     <div class="item-title">

@@ -177,6 +177,19 @@ describe('onChainArtifact adversarial & protocol tests', () => {
       const literalDot = decodeBitcoinScriptHex('6a06c2b741424344');
       expect(literalDot.ok).toBe(true);
       expect(literalDot.extractedTexts).toEqual(['·ABCD']);
+
+      // Truncated and non-minimal push opcodes must never be misclassified as valid standard templates
+      const truncWpkh = decodeBitcoinScriptHex(`0015${'aa'.repeat(20)}`);
+      expect(truncWpkh.truncated).toBe(true);
+      expect(truncWpkh.scriptType).toBe('CUSTOM');
+
+      const truncTr = decodeBitcoinScriptHex(`5121${'aa'.repeat(32)}`);
+      expect(truncTr.truncated).toBe(true);
+      expect(truncTr.scriptType).toBe('CUSTOM');
+
+      expect(decodeBitcoinScriptHex(`004c14${'aa'.repeat(20)}`).scriptType).toBe('CUSTOM');
+      expect(decodeBitcoinScriptHex(`a94c14${'aa'.repeat(20)}87`).scriptType).toBe('CUSTOM');
+      expect(decodeBitcoinScriptHex(`76a94c14${'aa'.repeat(20)}88ac`).scriptType).toBe('CUSTOM');
     });
 
     it('decodes minimal BIP34 heights including 4-byte >= 8,388,608 and rejects non-minimal/negative encodings', () => {

@@ -10,6 +10,7 @@
 """
 
 import argparse
+import html
 import re
 from pathlib import Path
 
@@ -108,14 +109,16 @@ def build_nav_block(
     """
     links = []
     if prev_file and prev_title:
-        href = prev_file.replace(".md", ".html")
-        links.append(f'  <a href="{href}">&larr; 上一章：{prev_title}</a>')
+        href = html.escape(re.sub(r"\.md$", ".html", prev_file), quote=True)
+        safe_prev_title = html.escape(prev_title, quote=True)
+        links.append(f'  <a href="{href}">&larr; 上一章：{safe_prev_title}</a>')
     else:
         links.append("  <span></span>")
 
     if next_file and next_title:
-        href = next_file.replace(".md", ".html")
-        links.append(f'  <a href="{href}">下一章：{next_title} &rarr;</a>')
+        href = html.escape(re.sub(r"\.md$", ".html", next_file), quote=True)
+        safe_next_title = html.escape(next_title, quote=True)
+        links.append(f'  <a href="{href}">下一章：{safe_next_title} &rarr;</a>')
     else:
         links.append("  <span></span>")
 

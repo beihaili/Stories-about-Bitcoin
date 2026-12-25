@@ -323,34 +323,39 @@ export function decodeBitcoinScriptHex(hex) {
   let scriptType = 'CUSTOM';
   if (tokens[0]?.op === 'OP_RETURN') {
     scriptType = 'OP_RETURN';
-  } else if (
-    tokens.length === 5 &&
-    tokens[0].op === 'OP_DUP' &&
-    tokens[1].op === 'OP_HASH160' &&
-    tokens[2].kind === 'data' &&
-    tokens[2].byteLength === 20 &&
-    tokens[3].op === 'OP_EQUALVERIFY' &&
-    tokens[4].op === 'OP_CHECKSIG'
-  ) {
-    scriptType = 'P2PKH';
-  } else if (
-    tokens.length === 3 &&
-    tokens[0].op === 'OP_HASH160' &&
-    tokens[1].kind === 'data' &&
-    tokens[1].byteLength === 20 &&
-    tokens[2].op === 'OP_EQUAL'
-  ) {
-    scriptType = 'P2SH';
-  } else if (tokens.length === 2 && tokens[0].op === 'OP_0' && tokens[1].kind === 'data') {
-    if (tokens[1].byteLength === 20) scriptType = 'P2WPKH';
-    else if (tokens[1].byteLength === 32) scriptType = 'P2WSH';
-  } else if (
-    tokens.length === 2 &&
-    tokens[0].op === 'OP_1' &&
-    tokens[1].kind === 'data' &&
-    tokens[1].byteLength === 32
-  ) {
-    scriptType = 'P2TR';
+  } else if (!truncated) {
+    if (
+      tokens.length === 5 &&
+      tokens[0].op === 'OP_DUP' &&
+      tokens[1].op === 'OP_HASH160' &&
+      tokens[2].kind === 'data' &&
+      tokens[2].op === 'OP_PUSHBYTES_20' &&
+      tokens[2].byteLength === 20 &&
+      tokens[3].op === 'OP_EQUALVERIFY' &&
+      tokens[4].op === 'OP_CHECKSIG'
+    ) {
+      scriptType = 'P2PKH';
+    } else if (
+      tokens.length === 3 &&
+      tokens[0].op === 'OP_HASH160' &&
+      tokens[1].kind === 'data' &&
+      tokens[1].op === 'OP_PUSHBYTES_20' &&
+      tokens[1].byteLength === 20 &&
+      tokens[2].op === 'OP_EQUAL'
+    ) {
+      scriptType = 'P2SH';
+    } else if (tokens.length === 2 && tokens[0].op === 'OP_0' && tokens[1].kind === 'data') {
+      if (tokens[1].op === 'OP_PUSHBYTES_20' && tokens[1].byteLength === 20) scriptType = 'P2WPKH';
+      else if (tokens[1].op === 'OP_PUSHBYTES_32' && tokens[1].byteLength === 32) scriptType = 'P2WSH';
+    } else if (
+      tokens.length === 2 &&
+      tokens[0].op === 'OP_1' &&
+      tokens[1].kind === 'data' &&
+      tokens[1].op === 'OP_PUSHBYTES_32' &&
+      tokens[1].byteLength === 32
+    ) {
+      scriptType = 'P2TR';
+    }
   }
 
   return {

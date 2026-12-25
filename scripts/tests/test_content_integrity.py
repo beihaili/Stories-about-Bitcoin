@@ -38,6 +38,19 @@ class ChineseSummaryTests(unittest.TestCase):
         self.assertIn("localStorage.setItem('lastReadChapterId'", built)
         self.assertIn("var id=0;", built)
 
+    def test_build_nav_block_escapes_html_and_only_rewrites_trailing_md(self):
+        nav = build_zh.build_nav_block(
+            '01_foo.md_bar.md',
+            'Title <script>alert(1)</script> & "quote"',
+            '02_next.md',
+            'Next & <Safe>',
+        )
+        self.assertIn('href="01_foo.md_bar.html"', nav)
+        self.assertNotIn("<script>", nav)
+        self.assertIn("&lt;script&gt;", nav)
+        self.assertIn("&quot;quote&quot;", nav)
+        self.assertIn("Next &amp; &lt;Safe&gt;", nav)
+
 
 class WebsiteMetadataTests(unittest.TestCase):
     def test_public_metadata_uses_current_book_scope(self):
@@ -156,6 +169,9 @@ class WebsiteMetadataTests(unittest.TestCase):
             "<item><title>DATA</title><link>data:text/html,&lt;script&gt;alert(2)&lt;/script&gt;</link><description>Bad</description></item>"
             "<item><title>VBS</title><link>vbscript:msgbox(3)</link><description>Bad</description></item>"
             "<item><title>PROTO_REL</title><link>//evil.example/x</link><description>Bad</description></item>"
+            "<item><title>CRED</title><link>https://user:pass@evil.example/x</link><description>Bad</description></item>"
+            "<item><title>EMPTY_HTTPS</title><link>https://</link><description>Bad</description></item>"
+            "<item><title>CRLF_HTTPS</title><link>https://evil.example/a&#10;b</link><description>Bad</description></item>"
             "<item><title>OK</title><link>https://bhbtc.xyz/story</link><description>Good</description></item>"
             "</channel></rss>"
         )
@@ -171,6 +187,9 @@ class WebsiteMetadataTests(unittest.TestCase):
         self.assertNotIn("data:text/html", res.stdout)
         self.assertNotIn("vbscript:msgbox(3)", res.stdout)
         self.assertNotIn("//evil.example/x", res.stdout)
+        self.assertNotIn("user:pass@evil.example", res.stdout)
+        self.assertNotIn('href="https://"', res.stdout)
+        self.assertNotIn("evil.example/a", res.stdout)
         self.assertIn('href="https://bhbtc.xyz/story"', res.stdout)
 
 
