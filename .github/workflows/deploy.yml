@@ -52,8 +52,10 @@ jobs:
       - name: Build zh/ from 正文/
         run: python3 scripts/build_zh.py
 
-      - name: Create image symlink for HonKit
-        run: ln -sfn ../img zh/img
+      - name: Create image symlinks for HonKit
+        run: |
+          ln -sfn ../img zh/img
+          ln -sfn ../img en/img
 
       - name: Install HonKit
         run: npm install -g honkit

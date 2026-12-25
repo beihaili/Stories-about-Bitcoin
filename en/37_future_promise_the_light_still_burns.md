@@ -1,6 +1,6 @@
 # Future Promise: The Light Still Burns
 
-![cover](img/32.png)
+![cover](img/ch37.png)
 
 On a certain night in 2025, in a basement somewhere in the world — perhaps Berlin, perhaps Tokyo, perhaps Buenos Aires — an unremarkable computer was running quietly.
 

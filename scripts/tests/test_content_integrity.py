@@ -1,7 +1,10 @@
 import json
 import re
+import shutil
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from scripts import build_zh, sync_site_feeds
 
@@ -97,6 +100,70 @@ class WebsiteMetadataTests(unittest.TestCase):
         self.assertEqual(feed_zh_text, sync_site_feeds.build_feed_xml(chapters, lang="zh"))
         self.assertEqual(feed_en_text, sync_site_feeds.build_feed_xml(chapters, lang="en"))
         self.assertEqual(sitemap_text, sync_site_feeds.build_sitemap_xml(chapters))
+
+    def test_all_markdown_and_chapter_images_exist_and_deploy_symlinks_both_editions(self):
+        root = build_zh.REPO_ROOT
+        for folder in ("正文", "en"):
+            for md in sorted((root / folder).glob("*.md")):
+                text = md.read_text(encoding="utf-8")
+                for match in re.finditer(r"!\[[^\]]*\]\(([^)]+)\)", text):
+                    ref = match.group(1).strip()
+                    if ref.startswith(("http://", "https://")):
+                        continue
+                    # Both zh/ and en/ symlink img/ -> ../img during HonKit build
+                    resolved = (root / ref) if ref.startswith("img/") else (md.parent / ref)
+                    self.assertTrue(
+                        resolved.exists(),
+                        f"Missing local image {ref} referenced in {folder}/{md.name}",
+                    )
+
+        chapters_js = (root / "new-website" / "src" / "data" / "chapters.js").read_text(
+            encoding="utf-8"
+        )
+        for img_match in re.finditer(r"image:\s*'([^']+)'", chapters_js):
+            fname = Path(img_match.group(1)).name
+            stem = Path(fname).stem
+            self.assertTrue((root / "img" / fname).exists(), f"Missing img/{fname}")
+            self.assertTrue((root / "img_800px" / f"{stem}.png").exists(), f"Missing img_800px/{stem}.png")
+            self.assertTrue((root / "img_webp" / f"{stem}.webp").exists(), f"Missing img_webp/{stem}.webp")
+
+        deploy_yml = (root / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("ln -sfn ../img zh/img", deploy_yml)
+        self.assertIn("ln -sfn ../img en/img", deploy_yml)
+
+    def test_feed_xsl_transforms_and_blocks_unsafe_link_schemes(self):
+        xsltproc = shutil.which("xsltproc")
+        if not xsltproc:
+            self.skipTest("xsltproc not installed")
+
+        xsl_path = sync_site_feeds.PUBLIC_DIR / "feed.xsl"
+        for feed_name in ("feed.xml", "feed-en.xml"):
+            res = subprocess.run(
+                [xsltproc, str(xsl_path), str(sync_site_feeds.PUBLIC_DIR / feed_name)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, f"xsltproc failed on {feed_name}: {res.stderr}")
+            self.assertIn("<ul class=\"chapter-list\">", res.stdout)
+
+        evil_rss = (
+            '<?xml version="1.0" encoding="UTF-8"?>'
+            '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+            "<title>T</title><link>https://example.com/</link><description>D</description>"
+            "<language>en</language>"
+            "<item><title>XSS</title><link>javascript:alert(1)</link><description>Bad</description></item>"
+            "</channel></rss>"
+        )
+        res = subprocess.run(
+            [xsltproc, str(xsl_path), "-"],
+            input=evil_rss,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertNotIn("javascript:alert(1)", res.stdout)
 
 
 if __name__ == "__main__":

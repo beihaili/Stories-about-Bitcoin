@@ -401,9 +401,11 @@
               <xsl:for-each select="/rss/channel/item">
                 <li class="chapter-item">
                   <a target="_blank" rel="noopener noreferrer">
-                    <xsl:attribute name="href">
-                      <xsl:value-of select="link"/>
-                    </xsl:attribute>
+                    <xsl:if test="starts-with(link, 'https://') or starts-with(link, 'http://')">
+                      <xsl:attribute name="href">
+                        <xsl:value-of select="link"/>
+                      </xsl:attribute>
+                    </xsl:if>
                     <div class="item-title">
                       <span><xsl:value-of select="title"/></span>
                       <span class="item-arrow" aria-hidden="true">→</span>
@@ -435,9 +437,14 @@
             }
 
             function fallbackCopy() {
-              input.select();
-              document.execCommand('copy');
-              showCopied();
+              var ok = false;
+              try {
+                input.select();
+                ok = document.execCommand('copy');
+              } catch (e) {
+                ok = false;
+              }
+              if (ok) showCopied();
             }
 
             btn.addEventListener('click', function () {

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
   FaArrowRight,
@@ -12,41 +12,60 @@ import {
 } from 'react-icons/fa';
 import { timelineEvents, categories, getArtifactEvents } from '../../data/timeline';
 import { getChapterById } from '../../data/chapters';
-import { getChapterUrl, getChapterLabel } from '../../utils/site';
+import { copyToClipboard, getChapterUrl, getChapterLabel } from '../../utils/site';
 import {
+  decodeCoinbaseHex,
   decodeHexToAscii,
   formatBlockHeight,
   formatHashShort,
+  isSafeExplorerUrl,
 } from '../../utils/onChainArtifact';
 
 const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
   const [isOpen, setIsOpen] = useState(defaultOpen);
   const [showRawHex, setShowRawHex] = useState(false);
   const [copiedKey, setCopiedKey] = useState(null);
+  const copyTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => clearTimeout(copyTimerRef.current);
+  }, []);
 
   const expanded = isOpen;
   const primaryHash = artifact.txid || artifact.blockHash;
   const primaryLabel = artifact.txid
     ? (lang === 'zh' ? '交易哈希 (TxID)' : 'Transaction ID (TxID)')
     : (lang === 'zh' ? '区块哈希 (Block Hash)' : 'Block Hash');
+  const showSecondaryBlockHash = Boolean(
+    artifact.txid && artifact.blockHash && artifact.blockHash !== artifact.txid
+  );
+  const blockHashLabel = lang === 'zh' ? '区块哈希 (Block Hash)' : 'Block Hash';
 
   const decodedLive = useMemo(
     () => (artifact.rawHex ? decodeHexToAscii(artifact.rawHex) : ''),
     [artifact.rawHex]
   );
 
+  const coinbaseMeta = useMemo(
+    () => (artifact.rawHex ? decodeCoinbaseHex(artifact.rawHex) : null),
+    [artifact.rawHex]
+  );
+
+  const hasVerifiedBip34 =
+    coinbaseMeta?.ok &&
+    coinbaseMeta.bip34Height !== null &&
+    coinbaseMeta.bip34Height === artifact.blockHeight;
+
+  const safeExplorerUrl = isSafeExplorerUrl(artifact.explorerUrl) ? artifact.explorerUrl : null;
+
   const handleCopy = useCallback(async (text, key) => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      }
-      setCopiedKey(key);
-      setTimeout(() => {
-        setCopiedKey((prev) => (prev === key ? null : prev));
-      }, 2000);
-    } catch {
-      // Ignore clipboard permission errors in restricted contexts
-    }
+    const ok = await copyToClipboard(text);
+    if (!ok) return;
+    setCopiedKey(key);
+    clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 2000);
   }, []);
 
   const labels = lang === 'zh'
@@ -56,9 +75,10 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
         inspect: '检验链上原件',
         copy: '复制',
         copied: '已复制',
-        decodedTab: 'ASCII 解码',
+        decodedTab: 'UTF-8 / ASCII 解码',
         hexTab: '原始 Hex 字节',
         coinbaseLabel: 'Coinbase 铭文',
+        bip34Verified: `BIP34 高度校验 ${formatBlockHeight(artifact.blockHeight)} ✓`,
         verifyLink: '在 mempool.space 验证',
       }
     : {
@@ -67,9 +87,10 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
         inspect: 'Inspect artifact',
         copy: 'Copy',
         copied: 'Copied',
-        decodedTab: 'Decoded ASCII',
+        decodedTab: 'Decoded UTF-8 / ASCII',
         hexTab: 'Raw Hex Bytes',
         coinbaseLabel: 'Coinbase Inscription',
+        bip34Verified: `BIP34 Height ${formatBlockHeight(artifact.blockHeight)} ✓`,
         verifyLink: 'Verify on mempool.space',
       };
 
@@ -134,6 +155,42 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
             </code>
           </div>
 
+          {/* Secondary Block Hash when both TxID and Block Hash exist */}
+          {showSecondaryBlockHash && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] uppercase tracking-wider text-bitcoin-gold/90 font-semibold">
+                  {blockHashLabel}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy(artifact.blockHash, 'blockHash')}
+                  aria-label={`${labels.copy} ${blockHashLabel}`}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium bg-white/10 hover:bg-white/20 text-white transition-colors focus-ring"
+                >
+                  {copiedKey === 'blockHash' ? (
+                    <>
+                      <FaCheck className="text-[10px] text-emerald-400" aria-hidden="true" />
+                      <span>{labels.copied}</span>
+                    </>
+                  ) : (
+                    <>
+                      <FaCopy className="text-[10px]" aria-hidden="true" />
+                      <span>{labels.copy}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <code
+                title={artifact.blockHash}
+                className="block font-mono text-[11px] text-amber-100/85 bg-black/50 px-2.5 py-1.5 rounded border border-white/10 break-all select-all"
+              >
+                <span className="hidden sm:inline">{artifact.blockHash}</span>
+                <span className="sm:hidden">{formatHashShort(artifact.blockHash)}</span>
+              </code>
+            </div>
+          )}
+
           {/* Interactive Coinbase Hex <-> Decoded ASCII Toggle */}
           {artifact.rawHex && (
             <div className="space-y-1.5">
@@ -186,8 +243,13 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
                     &ldquo;{artifact.decodedMessage}&rdquo;
                   </p>
                   <p className="font-mono text-[10px] text-white/55 break-all">
-                    ASCII: {decodedLive}
+                    Decoded: {decodedLive}
                   </p>
+                  {hasVerifiedBip34 && (
+                    <p className="font-mono text-[10px] text-emerald-300/90">
+                      {labels.bip34Verified}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -198,15 +260,17 @@ const ArtifactInspector = ({ artifact, lang, isLeft, defaultOpen = false }) => {
             <span className="font-mono text-[11px] text-white/60">
               Block {formatBlockHeight(artifact.blockHeight)}
             </span>
-            <a
-              href={artifact.explorerUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-bitcoin-lightGold hover:text-white transition-colors focus-ring rounded"
-            >
-              <span>{labels.verifyLink}</span>
-              <FaExternalLinkAlt className="text-[10px]" aria-hidden="true" />
-            </a>
+            {safeExplorerUrl && (
+              <a
+                href={safeExplorerUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-bitcoin-lightGold hover:text-white transition-colors focus-ring rounded"
+              >
+                <span>{labels.verifyLink}</span>
+                <FaExternalLinkAlt className="text-[10px]" aria-hidden="true" />
+              </a>
+            )}
           </div>
         </div>
       )}
