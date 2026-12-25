@@ -335,7 +335,7 @@ def write_findings(
     # --- JSON (for planner) ---
     json_path = run_dir / "findings.json"
     json_path.write_text(
-        json.dumps(all_findings, ensure_ascii=False, indent=2),
+        json.dumps(all_findings, ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
 

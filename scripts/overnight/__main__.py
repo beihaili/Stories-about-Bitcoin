@@ -378,7 +378,7 @@ def main(argv: list[str] | None = None) -> None:
         # Save intermediate results.json (crash recovery)
         try:
             results_json_path.write_text(
-                json.dumps(results, ensure_ascii=False, indent=2),
+                json.dumps(results, ensure_ascii=False, indent=2, allow_nan=False),
                 encoding="utf-8",
             )
         except OSError as exc:

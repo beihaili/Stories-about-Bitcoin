@@ -137,7 +137,7 @@ def call_model(
     }
     request = urllib.request.Request(
         chat_url(base_url),
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        data=json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8"),
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
