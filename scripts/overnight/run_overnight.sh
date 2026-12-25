@@ -10,7 +10,7 @@ set -uo pipefail
 # 加载用户 shell 环境（PATH、keychain 上下文等）
 [[ -f ~/.zshrc ]] && source ~/.zshrc 2>/dev/null || true
 
-REPO_DIR="/Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin"
+REPO_DIR="${REPO_DIR:-$(cd "$(dirname "$0")/../.." && pwd)}"
 LOG_DIR="$REPO_DIR/scripts/overnight/logs"
 mkdir -p "$LOG_DIR"
 

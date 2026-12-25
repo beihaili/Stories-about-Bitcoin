@@ -67,3 +67,30 @@ def test_create_content_backup(tmp_path):
     assert backup_path.exists()
     assert backup_path.read_text() == "original content"
     assert "pre-overnight" in backup_path.name
+
+
+def test_commit_and_pr_stages_explicit_paths_and_skips_dotenv_and_symlinks(tmp_path):
+    from scripts.overnight.executor import commit_and_pr
+    (tmp_path / "good.md").write_text("ok", encoding="utf-8")
+    (tmp_path / ".env").write_text("SECRET=1", encoding="utf-8")
+    (tmp_path / "link.md").symlink_to(tmp_path / "good.md")
+
+    seen_cmds = []
+
+    def fake_run(cmd, *args, **kwargs):
+        seen_cmds.append(cmd)
+        if cmd[:3] == ["git", "rev-parse", "--abbrev-ref"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="overnight/round-1\n", stderr="")
+        if cmd[:3] == ["git", "status", "--porcelain"]:
+            return subprocess.CompletedProcess(
+                cmd, 0, stdout=b" M good.md\x00?? .env\x00?? link.md\x00", stderr=b""
+            )
+        if cmd[:3] == ["gh", "pr", "create"]:
+            return subprocess.CompletedProcess(cmd, 0, stdout="https://example.com/pr/1\n", stderr="")
+        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+    with patch("scripts.overnight.executor.subprocess.run", side_effect=fake_run):
+        url = commit_and_pr(tmp_path, {"type": "fix", "target": "good.md"}, 1, {"reason": "ok"})
+    assert url == "https://example.com/pr/1"
+    add_cmds = [c for c in seen_cmds if c[:2] == ["git", "add"]]
+    assert add_cmds == [["git", "add", "--", "good.md"]]
