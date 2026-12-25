@@ -6,6 +6,27 @@
 
 const MAX_HEX_CHARS = 524288; // 256 KiB byte cap to guard UI/CPU against malformed multi-MB pastes
 const INVISIBLE_CODEPOINT_REGEX = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const HEX_CLEAN_RE = /^[0-9a-fA-F]+$/;
+const EXPLORER_BAD_CHAR_RE = /[\s\p{Cc}\p{Cf}\\]/u;
+const IPV4_HOST_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
+
+const HEX_NIBBLE = new Int8Array(128).fill(-1);
+const HEX_LOWER_CODE = new Int16Array(128).fill(-1);
+for (let c = 48; c <= 57; c += 1) {
+  HEX_NIBBLE[c] = c - 48;
+  HEX_LOWER_CODE[c] = c;
+}
+for (let c = 65; c <= 70; c += 1) {
+  HEX_NIBBLE[c] = c - 55;
+  HEX_LOWER_CODE[c] = c + 32;
+}
+for (let c = 97; c <= 102; c += 1) {
+  HEX_NIBBLE[c] = c - 87;
+  HEX_LOWER_CODE[c] = c;
+}
+
+const BYTE_TO_HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const REV64_SCRATCH = new Array(64);
 
 const SCRIPT_OPCODES = {
   0x00: 'OP_0',
@@ -52,32 +73,90 @@ const SCRIPT_OPCODES = {
 };
 
 function normalizeHex(hex) {
-  if (typeof hex !== 'string' || hex.length > MAX_HEX_CHARS * 2) return '';
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length > MAX_HEX_CHARS * 2) return '';
   const cleaned = hex.trim().replace(/^0x/i, '').replace(/\s+/g, '');
   if (
     !cleaned ||
     cleaned.length > MAX_HEX_CHARS ||
     cleaned.length % 2 !== 0 ||
-    !/^[0-9a-fA-F]+$/.test(cleaned)
+    !HEX_CLEAN_RE.test(cleaned)
   ) {
     return '';
   }
   return cleaned.toLowerCase();
 }
 
-function hexToBytes(cleanedHex) {
-  const bytes = new Uint8Array(cleanedHex.length / 2);
-  for (let i = 0; i < bytes.length; i += 1) {
-    bytes[i] = parseInt(cleanedHex.slice(i * 2, i * 2 + 2), 16);
+function isAsciiWs(c) {
+  return c === 32 || (c >= 9 && c <= 13);
+}
+
+function parseHexToBytesFast(hex) {
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length > MAX_HEX_CHARS * 2) return null;
+  let start = 0;
+  let end = hex.length;
+  // Fast trim leading/trailing ASCII whitespace ONLY (never strip NUL or C0 controls!)
+  while (start < end && isAsciiWs(hex.charCodeAt(start))) start += 1;
+  while (end > start && isAsciiWs(hex.charCodeAt(end - 1))) end -= 1;
+  if (
+    end - start >= 2 &&
+    hex.charCodeAt(start) === 48 &&
+    (hex.charCodeAt(start + 1) === 120 || hex.charCodeAt(start + 1) === 88)
+  ) {
+    start += 2;
+  }
+  const len = end - start;
+  if (len > 0 && len <= MAX_HEX_CHARS && (len & 1) === 0) {
+    const half = len >>> 1;
+    const bytes = new Uint8Array(half);
+    let ok = true;
+    for (let i = 0, p = start; i < half; i += 1, p += 2) {
+      const c1 = hex.charCodeAt(p);
+      const c2 = hex.charCodeAt(p + 1);
+      if (c1 >= 128 || c2 >= 128) {
+        ok = false;
+        break;
+      }
+      const n1 = HEX_NIBBLE[c1];
+      const n2 = HEX_NIBBLE[c2];
+      if ((n1 | n2) < 0) {
+        ok = false;
+        break;
+      }
+      bytes[i] = (n1 << 4) | n2;
+    }
+    if (ok) return bytes;
+  }
+  // Slow path: embedded whitespace or Unicode whitespace
+  const cleaned = normalizeHex(hex);
+  if (!cleaned) return null;
+  const half = cleaned.length >>> 1;
+  const bytes = new Uint8Array(half);
+  for (let i = 0, p = 0; i < half; i += 1, p += 2) {
+    bytes[i] = (HEX_NIBBLE[cleaned.charCodeAt(p)] << 4) | HEX_NIBBLE[cleaned.charCodeAt(p + 1)];
   }
   return bytes;
 }
 
 function bytesToHex(bytes) {
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  const len = bytes.length;
+  if (len === 0) return '';
+  let out = '';
+  for (let i = 0; i < len; i += 1) {
+    out += BYTE_TO_HEX[bytes[i]];
+  }
+  return out;
 }
 
 function isSafePrintableCodePoint(cp) {
+  // Fast safe ranges proven to contain zero Unicode Cc/Cf/Zl/Zp or noncharacters:
+  // Latin/Greek/Cyrillic/Hebrew (0x00AE..0x05FF), Symbols/Math (0x2100..0x2FFF), CJK/Kana/Hangul (0x3000..0xD7FF)
+  if (
+    (cp >= 0x3000 && cp <= 0xd7ff) ||
+    (cp >= 0x00ae && cp <= 0x05ff) ||
+    (cp >= 0x2100 && cp <= 0x2fff)
+  ) {
+    return true;
+  }
   if (
     cp < 0x20 ||
     cp === 0x7f ||
@@ -96,79 +175,92 @@ function decodeBytesWithStatus(bytes) {
     return { text: '', hasReplacement: false };
   }
 
+  const len = bytes.length;
+  const codes = [];
   let output = '';
   let hasReplacement = false;
   let i = 0;
 
-  while (i < bytes.length) {
+  while (i < len) {
     const b0 = bytes[i];
 
     // ASCII
     if (b0 < 0x80) {
       if (b0 >= 0x20 && b0 <= 0x7e) {
-        output += String.fromCharCode(b0);
+        codes.push(b0);
       } else {
-        output += '·';
+        codes.push(0x00b7); // '·'
         hasReplacement = true;
       }
       i += 1;
-      continue;
-    }
-
-    // Determine expected UTF-8 byte length
-    let seqLen = 0;
-    let minCp = 0;
-    let cp = 0;
-    if (b0 >= 0xc2 && b0 <= 0xdf) {
-      seqLen = 2;
-      minCp = 0x80;
-      cp = b0 & 0x1f;
-    } else if (b0 >= 0xe0 && b0 <= 0xef) {
-      seqLen = 3;
-      minCp = 0x800;
-      cp = b0 & 0x0f;
-    } else if (b0 >= 0xf0 && b0 <= 0xf4) {
-      seqLen = 4;
-      minCp = 0x10000;
-      cp = b0 & 0x07;
-    }
-
-    if (seqLen === 0 || i + seqLen > bytes.length) {
-      output += '·';
-      hasReplacement = true;
-      i += 1;
-      continue;
-    }
-
-    let valid = true;
-    for (let k = 1; k < seqLen; k += 1) {
-      const bk = bytes[i + k];
-      if ((bk & 0xc0) !== 0x80) {
-        valid = false;
-        break;
-      }
-      cp = (cp << 6) | (bk & 0x3f);
-    }
-
-    if (
-      !valid ||
-      cp < minCp ||
-      cp > 0x10ffff ||
-      (cp >= 0xd800 && cp <= 0xdfff)
-    ) {
-      output += '·';
-      hasReplacement = true;
-      i += 1;
-      continue;
-    }
-
-    if (isSafePrintableCodePoint(cp)) {
-      output += String.fromCodePoint(cp);
     } else {
-      output += '·';
-      hasReplacement = true;
+      // Determine expected UTF-8 byte length
+      let seqLen = 0;
+      let minCp = 0;
+      let cp = 0;
+      if (b0 >= 0xc2 && b0 <= 0xdf) {
+        seqLen = 2;
+        minCp = 0x80;
+        cp = b0 & 0x1f;
+      } else if (b0 >= 0xe0 && b0 <= 0xef) {
+        seqLen = 3;
+        minCp = 0x800;
+        cp = b0 & 0x0f;
+      } else if (b0 >= 0xf0 && b0 <= 0xf4) {
+        seqLen = 4;
+        minCp = 0x10000;
+        cp = b0 & 0x07;
+      }
+
+      if (seqLen === 0 || i + seqLen > len) {
+        codes.push(0x00b7);
+        hasReplacement = true;
+        i += 1;
+      } else {
+        let valid = true;
+        for (let k = 1; k < seqLen; k += 1) {
+          const bk = bytes[i + k];
+          if ((bk & 0xc0) !== 0x80) {
+            valid = false;
+            break;
+          }
+          cp = (cp << 6) | (bk & 0x3f);
+        }
+
+        if (
+          !valid ||
+          cp < minCp ||
+          cp > 0x10ffff ||
+          (cp >= 0xd800 && cp <= 0xdfff)
+        ) {
+          codes.push(0x00b7);
+          hasReplacement = true;
+          i += 1;
+        } else {
+          if (isSafePrintableCodePoint(cp)) {
+            if (cp <= 0xffff) {
+              codes.push(cp);
+            } else {
+              const u = cp - 0x10000;
+              codes.push(0xd800 | (u >> 10), 0xdc00 | (u & 0x3ff));
+            }
+          } else {
+            codes.push(0x00b7);
+            hasReplacement = true;
+          }
+          i += seqLen;
+        }
+      }
     }
-    i += seqLen;
+
+    if (codes.length >= 4096) {
+      output += String.fromCharCode.apply(null, codes);
+      codes.length = 0;
+    }
+  }
+
+  if (codes.length > 0) {
+    output += String.fromCharCode.apply(null, codes);
   }
 
   return { text: output, hasReplacement };
@@ -191,9 +283,9 @@ export function decodeBytesToReadableText(bytes) {
  * @returns {string}
  */
 export function decodeHexToAscii(hex) {
-  const cleaned = normalizeHex(hex);
-  if (!cleaned) return '';
-  return decodeBytesToReadableText(hexToBytes(cleaned));
+  const bytes = parseHexToBytesFast(hex);
+  if (!bytes) return '';
+  return decodeBytesWithStatus(bytes).text;
 }
 
 /**
@@ -202,11 +294,66 @@ export function decodeHexToAscii(hex) {
  * @returns {string}
  */
 export function reverseHexByteOrder(hex) {
+  if (typeof hex !== 'string' || hex.length === 0 || hex.length > MAX_HEX_CHARS * 2) return '';
+  let start = 0;
+  let end = hex.length;
+  while (start < end && isAsciiWs(hex.charCodeAt(start))) start += 1;
+  while (end > start && isAsciiWs(hex.charCodeAt(end - 1))) end -= 1;
+  if (
+    end - start >= 2 &&
+    hex.charCodeAt(start) === 48 &&
+    (hex.charCodeAt(start + 1) === 120 || hex.charCodeAt(start + 1) === 88)
+  ) {
+    start += 2;
+  }
+  const len = end - start;
+  if (len === 64) {
+    let ok = true;
+    for (let p = end - 2, j = 0; p >= start; p -= 2, j += 2) {
+      const c1 = hex.charCodeAt(p);
+      const c2 = hex.charCodeAt(p + 1);
+      if (c1 >= 128 || c2 >= 128) {
+        ok = false;
+        break;
+      }
+      const l1 = HEX_LOWER_CODE[c1];
+      const l2 = HEX_LOWER_CODE[c2];
+      if ((l1 | l2) < 0) {
+        ok = false;
+        break;
+      }
+      REV64_SCRATCH[j] = l1;
+      REV64_SCRATCH[j + 1] = l2;
+    }
+    if (ok) return String.fromCharCode.apply(null, REV64_SCRATCH);
+  }
+  if (len > 0 && len <= MAX_HEX_CHARS && (len & 1) === 0) {
+    let out = '';
+    let ok = true;
+    for (let p = end - 2; p >= start; p -= 2) {
+      const c1 = hex.charCodeAt(p);
+      const c2 = hex.charCodeAt(p + 1);
+      if (c1 >= 128 || c2 >= 128) {
+        ok = false;
+        break;
+      }
+      const n1 = HEX_NIBBLE[c1];
+      const n2 = HEX_NIBBLE[c2];
+      if ((n1 | n2) < 0) {
+        ok = false;
+        break;
+      }
+      out += BYTE_TO_HEX[(n1 << 4) | n2];
+    }
+    if (ok) return out;
+  }
   const cleaned = normalizeHex(hex);
   if (!cleaned) return '';
-  const bytes = hexToBytes(cleaned);
-  bytes.reverse();
-  return bytesToHex(bytes);
+  let out = '';
+  for (let p = cleaned.length - 2; p >= 0; p -= 2) {
+    out += cleaned.slice(p, p + 2);
+  }
+  return out;
 }
 
 /**
@@ -249,12 +396,11 @@ export function readCompactSize(bytes, offset = 0) {
  * @param {string} hex
  */
 export function decodeBitcoinScriptHex(hex) {
-  const cleaned = normalizeHex(hex);
-  if (!cleaned) {
+  const bytes = parseHexToBytesFast(hex);
+  if (!bytes) {
     return { ok: false, error: 'Invalid or empty hexadecimal Bitcoin script.' };
   }
 
-  const bytes = hexToBytes(cleaned);
   const tokens = [];
   const extractedTexts = [];
   let offset = 0;
@@ -266,7 +412,7 @@ export function decodeBitcoinScriptHex(hex) {
 
     if (opcode >= 0x01 && opcode <= 0x4b) {
       const len = opcode;
-      const slice = bytes.slice(offset, offset + len);
+      const slice = bytes.subarray(offset, offset + len);
       if (slice.length < len) truncated = true;
       offset += slice.length;
       const decoded = decodeBytesWithStatus(slice);
@@ -304,7 +450,7 @@ export function decodeBitcoinScriptHex(hex) {
       const available = bytes.length - offset;
       const readLen = Math.min(len, available);
       if (readLen < len) truncated = true;
-      const slice = bytes.slice(offset, offset + readLen);
+      const slice = bytes.subarray(offset, offset + readLen);
       offset += readLen;
       const decoded = decodeBytesWithStatus(slice);
       if (slice.length >= 4 && !decoded.hasReplacement) {
@@ -319,10 +465,11 @@ export function decodeBitcoinScriptHex(hex) {
         text: decoded.text,
       });
     } else {
+      const hexByte = BYTE_TO_HEX[opcode];
       tokens.push({
         kind: 'opcode',
-        op: SCRIPT_OPCODES[opcode] || `OP_UNKNOWN_0x${opcode.toString(16).padStart(2, '0')}`,
-        opcodeHex: `0x${opcode.toString(16).padStart(2, '0')}`,
+        op: SCRIPT_OPCODES[opcode] || `OP_UNKNOWN_0x${hexByte}`,
+        opcodeHex: `0x${hexByte}`,
       });
     }
   }
@@ -381,12 +528,11 @@ export function decodeBitcoinScriptHex(hex) {
  * @param {string} hex
  */
 export function decodeCoinbaseHex(hex) {
-  const cleaned = normalizeHex(hex);
-  if (!cleaned) {
+  const bytes = parseHexToBytesFast(hex);
+  if (!bytes) {
     return { ok: false, error: 'Invalid or empty coinbase hex payload.' };
   }
 
-  const bytes = hexToBytes(cleaned);
   let bip34Height = null;
 
   // BIP34 (post-block 227,835): minimal positive little-endian CScriptNum height push (1..4 bytes)
@@ -441,7 +587,7 @@ function isBlockedExplorerHost(hostname) {
     }
     return false;
   }
-  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  const m = IPV4_HOST_RE.exec(host);
   if (m) {
     const [a, b] = [Number(m[1]), Number(m[2])];
     if (
@@ -465,14 +611,32 @@ function isBlockedExplorerHost(hostname) {
  * @returns {boolean}
  */
 export function isSafeExplorerUrl(url) {
-  if (typeof url !== 'string' || !url.trim()) return false;
-  if (/[\s\p{Cc}\p{Cf}\\]/u.test(url)) return false;
-  const schemeIdx = url.indexOf('://');
-  if (schemeIdx === -1) return false;
-  const rest = url.slice(schemeIdx + 3);
-  const authorityEnd = rest.search(/[/?#]/);
-  const authority = authorityEnd === -1 ? rest : rest.slice(0, authorityEnd);
-  if (!authority || authority.includes('@')) return false;
+  if (typeof url !== 'string' || url.length < 9) return false;
+  // Fast case-insensitive check for leading "https://" before running regex or URL parser
+  if (
+    (url.charCodeAt(0) | 32) !== 104 || // h
+    (url.charCodeAt(1) | 32) !== 116 || // t
+    (url.charCodeAt(2) | 32) !== 116 || // t
+    (url.charCodeAt(3) | 32) !== 112 || // p
+    (url.charCodeAt(4) | 32) !== 115 || // s
+    url.charCodeAt(5) !== 58 || // :
+    url.charCodeAt(6) !== 47 || // /
+    url.charCodeAt(7) !== 47 // /
+  ) {
+    return false;
+  }
+  if (EXPLORER_BAD_CHAR_RE.test(url)) return false;
+  // Find end of authority without allocating sliced substrings on fast path
+  let authEnd = url.length;
+  for (let i = 8; i < url.length; i += 1) {
+    const c = url.charCodeAt(i);
+    if (c === 47 || c === 63 || c === 35) {
+      authEnd = i;
+      break;
+    }
+    if (c === 64 /* @ */) return false;
+  }
+  if (authEnd <= 8) return false;
   try {
     const parsed = new URL(url);
     return (
