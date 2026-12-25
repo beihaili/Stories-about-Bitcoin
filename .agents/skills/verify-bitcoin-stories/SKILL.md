@@ -10,7 +10,7 @@ Use this skill after changing `new-website/src/utils/onChainArtifact.js`, `Timel
 ## Core Gate Sequence
 
 ```bash
-export PATH="/Users/beihai/.nvm/versions/node/v22.21.1/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH="${NVM_BIN:+$NVM_BIN:}/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
 cd new-website && npm run lint && npm run test:run && npm run build
 cd .. && /usr/local/bin/python3.12 -m pytest scripts/tests/ -q
 ```
