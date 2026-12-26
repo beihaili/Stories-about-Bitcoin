@@ -1,0 +1,290 @@
+import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, it, expect } from 'vitest';
+import { CANONICAL_ARTIFACTS } from '../canonicalArtifacts';
+import { getChapterById } from '../chapters';
+import { isSafeExplorerUrl } from '../../utils/onChainArtifact';
+import { getChapterUrl } from '../../utils/site';
+import { hexToBytesStrict, parseBitcoinTransactionHex } from '../../utils/txByteDecoder';
+
+const TEST_DIR = dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = resolve(TEST_DIR, '../../../public');
+const INDEX_HTML_PATH = resolve(TEST_DIR, '../../../index.html');
+
+const CSV_COLUMNS = [
+  'id',
+  'index',
+  'txid',
+  'wtxid',
+  'raw_hex_sha256',
+  'block_height',
+  'block_hash',
+  'date_utc',
+  'checked_date_utc',
+  'version',
+  'is_coinbase',
+  'is_segwit',
+  'raw_byte_size',
+  'base_byte_size',
+  'weight_wu',
+  'vsize_vb',
+  'input_count',
+  'output_count',
+  'total_output_sats',
+  'total_output_btc',
+  'locktime',
+  'era',
+  'chapter_id',
+  'story_slug',
+  'story_url_en',
+  'story_url_zh',
+  'lab_url',
+  'primary_source_url',
+  'title_en',
+  'title_zh',
+  'tag_en',
+  'tag_zh',
+  'license',
+  'license_url',
+];
+
+function sha256Hex(buf) {
+  return createHash('sha256').update(buf).digest('hex');
+}
+
+function sha256dReversedHex(buf) {
+  const first = createHash('sha256').update(buf).digest();
+  const second = createHash('sha256').update(first).digest();
+  return Buffer.from(second).reverse().toString('hex');
+}
+
+function formatSatsToBtcPlain(sats) {
+  const whole = sats / 100_000_000n;
+  const frac = (sats % 100_000_000n).toString().padStart(8, '0');
+  return `${whole.toString()}.${frac}`;
+}
+
+function parseRfc4180Csv(text) {
+  expect(text.endsWith('\r\n')).toBe(true);
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  let i = 0;
+
+  while (i < text.length) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i += 2;
+        } else {
+          inQuotes = false;
+          i += 1;
+        }
+      } else {
+        field += ch;
+        i += 1;
+      }
+    } else if (ch === '"') {
+      expect(field).toBe('');
+      inQuotes = true;
+      i += 1;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+      i += 1;
+    } else if (ch === '\r') {
+      expect(text[i + 1]).toBe('\n');
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+      i += 2;
+    } else {
+      expect(ch).not.toBe('\n');
+      field += ch;
+      i += 1;
+    }
+  }
+  expect(inQuotes).toBe(false);
+  expect(field).toBe('');
+  expect(row).toHaveLength(0);
+  return rows;
+}
+
+describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => {
+  const jsonBytes = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.json'));
+  const csvBytes = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.csv'));
+  const htmlText = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.html'), 'utf8');
+  const llmsText = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
+  const dataset = JSON.parse(jsonBytes.toString('utf8'));
+
+  it('ships valid dataset envelope, CC BY 4.0 license metadata, and verified summary totals', () => {
+    expect(dataset.schema_version).toBe('1.0.0');
+    expect(dataset.license).toBe('CC BY 4.0');
+    expect(dataset.license_url).toBe('https://creativecommons.org/licenses/by/4.0/');
+    expect(dataset.checked_date_utc).toBe('2026-12-26');
+    expect(dataset.row_count).toBe(CANONICAL_ARTIFACTS.length);
+    expect(dataset.transactions).toHaveLength(CANONICAL_ARTIFACTS.length);
+
+    const parsedAll = CANONICAL_ARTIFACTS.map((a) => parseBitcoinTransactionHex(a.rawHex));
+    const totalSats = parsedAll.reduce((acc, p) => acc + p.totalOutputSats, 0n);
+    expect(dataset.summary).toMatchObject({
+      total_verified_txs: CANONICAL_ARTIFACTS.length,
+      segwit_tx_count: parsedAll.filter((p) => p.isSegWit).length,
+      legacy_tx_count: parsedAll.filter((p) => !p.isSegWit).length,
+      coinbase_tx_count: parsedAll.filter((p) => p.isCoinbase).length,
+      total_inputs: parsedAll.reduce((acc, p) => acc + p.vinCount, 0),
+      total_outputs: parsedAll.reduce((acc, p) => acc + p.voutCount, 0),
+      total_raw_bytes: parsedAll.reduce((acc, p) => acc + p.byteLength, 0),
+      total_output_sats: totalSats.toString(),
+      total_output_btc: formatSatsToBtcPlain(totalSats),
+    });
+  });
+
+  it('matches live node:crypto SHA-256d(rawHex) and raw SHA-256 checksums for every transaction', () => {
+    for (let i = 0; i < CANONICAL_ARTIFACTS.length; i += 1) {
+      const artifact = CANONICAL_ARTIFACTS[i];
+      const row = dataset.transactions[i];
+      const parsed = parseBitcoinTransactionHex(artifact.rawHex);
+      const rawBytes = hexToBytesStrict(artifact.rawHex).bytes;
+
+      expect(parsed.ok).toBe(true);
+      expect(row.id).toBe(artifact.id);
+      expect(row.txid).toBe(parsed.txid);
+      expect(row.wtxid).toBe(parsed.wtxid);
+      expect(row.wtxid).toBe(sha256dReversedHex(rawBytes));
+      expect(row.raw_hex_sha256).toBe(sha256Hex(rawBytes));
+    }
+  });
+
+  it('matches every structural and numeric field derived by txByteDecoder.js', () => {
+    for (let i = 0; i < CANONICAL_ARTIFACTS.length; i += 1) {
+      const artifact = CANONICAL_ARTIFACTS[i];
+      const row = dataset.transactions[i];
+      const parsed = parseBitcoinTransactionHex(artifact.rawHex);
+
+      expect(row.block_height).toBe(artifact.blockHeight);
+      expect(row.block_hash).toBe(artifact.blockHash);
+      expect(row.date_utc).toBe(artifact.date);
+      expect(row.checked_date_utc).toBe('2026-12-26');
+      expect(row.version).toBe(parsed.version);
+      expect(row.is_coinbase).toBe(parsed.isCoinbase);
+      expect(row.is_segwit).toBe(parsed.isSegWit);
+      expect(row.raw_byte_size).toBe(parsed.byteLength);
+      expect(row.base_byte_size).toBe(parsed.baseSize);
+      expect(row.weight_wu).toBe(parsed.weight);
+      expect(row.vsize_vb).toBe(parsed.vsize);
+      expect(row.input_count).toBe(parsed.vinCount);
+      expect(row.output_count).toBe(parsed.voutCount);
+      expect(row.total_output_sats).toBe(parsed.totalOutputSats.toString());
+      expect(row.total_output_btc).toBe(formatSatsToBtcPlain(parsed.totalOutputSats));
+      expect(row.locktime).toBe(parsed.locktime);
+    }
+  });
+
+  it('maintains 1:1 RFC 4180 CSV parity with JSON and zero formula-trigger prefixes', () => {
+    const csvRows = parseRfc4180Csv(csvBytes.toString('utf8'));
+    expect(csvRows[0]).toEqual(CSV_COLUMNS);
+    expect(csvRows.slice(1)).toHaveLength(dataset.transactions.length);
+
+    for (let r = 0; r < dataset.transactions.length; r += 1) {
+      const jrow = dataset.transactions[r];
+      const crow = csvRows[r + 1];
+      expect(crow).toHaveLength(CSV_COLUMNS.length);
+
+      for (let c = 0; c < CSV_COLUMNS.length; c += 1) {
+        const col = CSV_COLUMNS[c];
+        const cell = crow[c];
+        const val = jrow[col];
+        const expected = typeof val === 'boolean' ? (val ? 'true' : 'false') : String(val);
+        expect(cell, `row ${r} col ${col}`).toBe(expected);
+        expect(/^[=+\-@\t\r\n]/.test(cell), `formula trigger in ${col}: ${cell}`).toBe(false);
+      }
+    }
+  });
+
+  it('links valid story slugs, canonical chapter URLs, and safe HTTPS explorer URLs', () => {
+    for (let i = 0; i < CANONICAL_ARTIFACTS.length; i += 1) {
+      const artifact = CANONICAL_ARTIFACTS[i];
+      const row = dataset.transactions[i];
+      const chapter = getChapterById(artifact.chapterId);
+
+      expect(chapter).toBeTruthy();
+      expect(row.chapter_id).toBe(chapter.id);
+      const expectedSlug = chapter.link.en.split('/').pop().replace(/\.html$/, '');
+      expect(row.story_slug).toBe(expectedSlug);
+      expect(row.story_url_en).toBe(getChapterUrl(chapter, 'en'));
+      expect(decodeURIComponent(row.story_url_zh)).toBe(getChapterUrl(chapter, 'zh'));
+      expect(isSafeExplorerUrl(row.primary_source_url)).toBe(true);
+      expect(row.lab_url).toBe(
+        `https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&artifact=${artifact.id}#artifact-lab`
+      );
+    }
+  });
+
+  it('renders a static zero-JS HTML5 citation table covering all 7 verified transactions', () => {
+    const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+    expect(doc.querySelectorAll('script')).toHaveLength(0);
+    expect(doc.querySelectorAll('h1')).toHaveLength(1);
+    expect(doc.querySelectorAll('table')).toHaveLength(1);
+    expect(doc.querySelectorAll('tbody tr')).toHaveLength(CANONICAL_ARTIFACTS.length);
+    expect(htmlText).toContain('CC BY 4.0');
+    expect(htmlText).toContain('2026-12-26');
+    for (const row of dataset.transactions) {
+      expect(htmlText).toContain(row.txid);
+      expect(htmlText).toContain(row.story_slug);
+      expect(htmlText).toContain(row.primary_source_url);
+      expect(htmlText).toContain(row.date_utc);
+    }
+  });
+
+  it('publishes /llms.txt with verified SHA-256 digests and stable dataset URLs', () => {
+    expect(llmsText).toContain('https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json');
+    expect(llmsText).toContain('https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv');
+    expect(llmsText).toContain('https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html');
+    expect(llmsText).toContain(sha256Hex(jsonBytes));
+    expect(llmsText).toContain(sha256Hex(csvBytes));
+    expect(llmsText).toContain('CC BY 4.0');
+    expect(llmsText).toContain('2026-12-26');
+    expect(llmsText).toContain('#artifact-lab');
+  });
+
+  it('contains zero secrets, local paths, or unsafe URI schemes across all generated files', () => {
+    const files = [
+      ['json', jsonBytes.toString('utf8')],
+      ['csv', csvBytes.toString('utf8')],
+      ['html', htmlText],
+      ['llms.txt', llmsText],
+    ];
+    const forbidden = [
+      /\/Users\//,
+      /\/tmp\//,
+      /\bsk-[A-Za-z0-9_-]{12,}/,
+      /AKIA[0-9A-Z]{16}/,
+      /-----BEGIN [A-Z ]+PRIVATE KEY-----/,
+      /javascript:/i,
+      /data:text\/html/i,
+      /http:\/\//,
+      /\b(?:TODO|FIXME)\b/,
+    ];
+    for (const [name, content] of files) {
+      for (const re of forbidden) {
+        expect(re.test(content), `${re} matched in ${name}`).toBe(false);
+      }
+    }
+  });
+
+  it('advertises JSON, CSV, HTML citation table, and llms.txt alternates in index.html', () => {
+    const indexHtml = readFileSync(INDEX_HTML_PATH, 'utf8');
+    expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.json"');
+    expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv"');
+    expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.html"');
+    expect(indexHtml).toContain('href="/Stories-about-Bitcoin/llms.txt"');
+  });
+});
