@@ -32,6 +32,7 @@ import datetime as dt
 import hashlib
 import html
 import io
+import ipaddress
 import json
 import re
 import struct
@@ -78,6 +79,8 @@ _SAFE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*\Z")
 _FORMULA_TRIGGER_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 _FORMULA_TRIGGER_AFTER_WS = ("=", "+", "-", "@")
 _URL_BAD_CHAR_RE = re.compile(r"[\s\\]")
+_DNS_LABEL_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
+_IPV4_CANONICAL_OCTET_RE = re.compile(r"^(?:0|[1-9][0-9]{0,2})\Z")
 
 DATASET_URL_JSON = f"{SITE_BASE_URL}/data/bitcoin-historic-txs.json"
 DATASET_URL_CSV = f"{SITE_BASE_URL}/data/bitcoin-historic-txs.csv"
@@ -439,22 +442,105 @@ def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dic
 
 
 def validate_https_url(url: str) -> str:
-    """Validate an external or canonical URL: HTTPS only, no credentials, control chars, or backslashes."""
+    """Validate an external or canonical URL: strict HTTPS, canonical ASCII authority, no userinfo/percent-host/control/backslash."""
     if not isinstance(url, str) or not url.startswith("https://"):
         raise ValueError(f"URL must use https:// scheme: {url!r}")
     if _URL_BAD_CHAR_RE.search(url) is not None:
         raise ValueError(f"URL contains whitespace or backslash: {url!r}")
     for ch in url:
-        if ord(ch) < 0x20 or ord(ch) == 0x7F or unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp"):
-            raise ValueError(f"URL contains control or invisible char: {url!r}")
+        code = ord(ch)
+        if (
+            code < 0x20
+            or 0x7F <= code <= 0x9F
+            or ch.isspace()
+            or unicodedata.category(ch) in ("Cc", "Cf", "Cs", "Zl", "Zp", "Zs")
+        ):
+            raise ValueError(f"URL contains control, invisible, or whitespace char: {url!r}")
+
     authority_and_rest = url[len("https://") :]
-    authority = authority_and_rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
-    if not authority or "@" in authority:
-        raise ValueError(f"URL has empty host or disallowed userinfo: {url!r}")
+    auth_end = len(authority_and_rest)
+    for delim in ("/", "?", "#"):
+        idx = authority_and_rest.find(delim)
+        if idx != -1 and idx < auth_end:
+            auth_end = idx
+    authority = authority_and_rest[:auth_end]
+
+    if not authority:
+        raise ValueError(f"URL has empty authority: {url!r}")
+    if not authority.isascii():
+        raise ValueError(f"URL authority must be ASCII: {url!r}")
+    if "@" in authority:
+        raise ValueError(f"URL has disallowed userinfo ('@' in authority): {url!r}")
+    if "%" in authority:
+        raise ValueError(f"URL has disallowed percent-encoding in authority: {url!r}")
+
+    port_str: str | None = None
+    if authority.startswith("["):
+        rb = authority.find("]")
+        if rb == -1:
+            raise ValueError(f"URL has unterminated IPv6 literal: {url!r}")
+        host_inner = authority[1:rb]
+        rest = authority[rb + 1 :]
+        if "[" in host_inner or "]" in host_inner:
+            raise ValueError(f"URL has malformed IPv6 brackets: {url!r}")
+        if rest:
+            if not rest.startswith(":"):
+                raise ValueError(f"URL has unexpected chars after IPv6 literal: {url!r}")
+            port_str = rest[1:]
+        try:
+            ipaddress.IPv6Address(host_inner)
+        except ValueError as exc:
+            raise ValueError(f"URL has invalid IPv6 host: {url!r}") from exc
+        expected_host_lower = host_inner.lower()
+    else:
+        if "[" in authority or "]" in authority:
+            raise ValueError(f"URL has stray brackets in authority: {url!r}")
+        if authority.count(":") > 1:
+            raise ValueError(f"URL has multiple ':' in non-IPv6 authority: {url!r}")
+        if ":" in authority:
+            host, port_str = authority.split(":", 1)
+        else:
+            host = authority
+        if not host or len(host) > 253 or host.startswith(".") or host.endswith("."):
+            raise ValueError(f"URL has invalid hostname: {url!r}")
+        labels = host.split(".")
+        for label in labels:
+            if _DNS_LABEL_RE.match(label) is None:
+                raise ValueError(f"URL has illegal DNS hostname label {label!r}: {url!r}")
+        last_label = labels[-1]
+        last_is_numeric = last_label.isdigit() or (
+            len(last_label) >= 2
+            and last_label[:2].lower() == "0x"
+            and all(c in "0123456789abcdefABCDEF" for c in last_label[2:])
+        )
+        if last_is_numeric:
+            is_canonical_ipv4 = len(labels) == 4 and all(
+                _IPV4_CANONICAL_OCTET_RE.match(lbl) is not None and int(lbl) <= 255
+                for lbl in labels
+            )
+            if not is_canonical_ipv4:
+                raise ValueError(f"URL has ambiguous/non-canonical numeric host: {url!r}")
+        expected_host_lower = host.lower()
+
+    if port_str is not None:
+        if not port_str or not port_str.isdigit() or port_str.startswith("0"):
+            raise ValueError(f"URL has invalid port {port_str!r}: {url!r}")
+        port_val = int(port_str)
+        if not (1 <= port_val <= 65535):
+            raise ValueError(f"URL port out of range 1..65535: {url!r}")
+
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != authority
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.hostname != expected_host_lower
+    ):
         raise ValueError(f"URL failed strict https parsing: {url!r}")
-    _ = parsed.port
+    parsed_port = parsed.port
+    if port_str is not None and parsed_port != int(port_str):
+        raise ValueError(f"URL port mismatch after urlsplit: {url!r}")
     return url
 
 

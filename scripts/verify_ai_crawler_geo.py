@@ -58,6 +58,7 @@ DEFAULT_SITE_URL = sync_site_feeds.SITE_URL.rstrip("/")
 CANONICAL_MAX_BYTE_OFFSET = 65_536
 MIN_VISIBLE_WORDS = 80
 MAX_LLMS_TXT_BYTES = 102_400
+MAX_DATASET_BYTES = 16 * 1024 * 1024  # 16 MiB fail-closed dataset file cap
 
 REQUIRED_ALLOWED_BOTS = (
     "OAI-SearchBot",
@@ -84,7 +85,8 @@ _HTML_FRAGMENT_PREFIX_RE = re.compile(
     r"^(?:<!doctype\b|<!--|<(?:html|head|body|title|meta|script|style|div|main|section|article|header|footer|nav|center|h[1-6]|p|pre|noscript|link|table|form|iframe|a|span|ul|li|ol|svg)\b)",
     re.IGNORECASE,
 )
-_XML_DECL_PREFIX_RE = re.compile(r"^<\?xml\b[^?]*\?>\s*", re.IGNORECASE)
+_ASCII_WS_BYTES = frozenset((0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x1C, 0x1D, 0x1E, 0x1F, 0x20))
+_WORD_CHAR_RE = re.compile(r"\w")
 _URL_EXTRACT_RE = re.compile(r"https?://[^\s<>()\[\]\"'`]+")
 _SKIP_TEXT_TAGS = frozenset({"script", "style", "template", "svg", "noscript"})
 _SPA_ROOT_IDS = frozenset({"root", "app", "__next", "__nuxt"})
@@ -550,25 +552,84 @@ def _resolve_same_site_url(
     return False, None, f"missing file {rel_decoded!r}"
 
 
-def _is_html_shell(raw_bytes: bytes) -> bool:
-    """Detect full HTML documents, comment-prefixed HTML, or soft-200 HTML fragments."""
-    sample = raw_bytes.decode("utf-8", errors="ignore")
-    s = sample.lstrip()
-    while s.startswith("\ufeff"):
-        s = s[1:].lstrip()
-    xml_decl = _XML_DECL_PREFIX_RE.match(s)
-    if xml_decl is not None:
-        s = s[xml_decl.end() :].lstrip()
-    pos = 0
-    n = len(s)
-    while pos < n and s.startswith("<!--", pos):
-        end = s.find("-->", pos + 4)
+def _read_bounded_bytes(
+    path: Path,
+    max_bytes: int | None = None,
+) -> tuple[bytes | None, int]:
+    """Read up to max_bytes from path; return (None, size) without full allocation if oversized."""
+    limit = MAX_DATASET_BYTES if max_bytes is None else max_bytes
+    st_size = path.stat().st_size
+    if st_size > limit:
+        return None, st_size
+    with path.open("rb") as fh:
+        data = fh.read(limit + 1)
+    if len(data) > limit:
+        return None, len(data)
+    return data, len(data)
+
+
+def _skip_ws_bom_and_invalid_utf8(data: bytes, pos: int, *, skip_bom: bool) -> int:
+    """Advance past UTF-8 whitespace, optional BOMs, and invalid UTF-8 bytes in O(1) extra memory."""
+    n = len(data)
+    while pos < n:
+        b = data[pos]
+        if b < 0x80:
+            if b in _ASCII_WS_BYTES:
+                pos += 1
+                continue
+            break
+        if 0xC2 <= b <= 0xDF and pos + 2 <= n:
+            seq_len = 2
+        elif 0xE0 <= b <= 0xEF and pos + 3 <= n:
+            seq_len = 3
+        elif 0xF0 <= b <= 0xF4 and pos + 4 <= n:
+            seq_len = 4
+        else:
+            pos += 1
+            continue
+        try:
+            ch = data[pos : pos + seq_len].decode("utf-8")
+        except UnicodeDecodeError:
+            pos += 1
+            continue
+        if ch.isspace() or (skip_bom and ch == "\ufeff"):
+            pos += seq_len
+            continue
+        break
+    return pos
+
+
+def _is_html_shell(raw_bytes: bytes, *, max_bytes: int | None = None) -> bool:
+    """Detect full HTML documents, comment-prefixed HTML, or soft-200 HTML fragments.
+
+    Fails closed (returns True) before decoding if raw_bytes exceeds max_bytes,
+    and scans prefixes in O(1) extra memory without decoding the full payload.
+    """
+    limit = MAX_DATASET_BYTES if max_bytes is None else max_bytes
+    if len(raw_bytes) > limit:
+        return True
+
+    n = len(raw_bytes)
+    pos = _skip_ws_bom_and_invalid_utf8(raw_bytes, 0, skip_bom=True)
+
+    if pos + 5 <= n and raw_bytes[pos : pos + 5].lower() == b"<?xml":
+        after = pos + 5
+        has_boundary = after == n
+        if not has_boundary:
+            next_ch = raw_bytes[after : after + 4].decode("utf-8", errors="ignore")[:1]
+            has_boundary = not next_ch or _WORD_CHAR_RE.match(next_ch) is None
+        if has_boundary:
+            q = raw_bytes.find(b"?", after)
+            if q != -1 and q + 1 < n and raw_bytes[q + 1] == 0x3E:
+                pos = _skip_ws_bom_and_invalid_utf8(raw_bytes, q + 2, skip_bom=False)
+
+    while pos < n and raw_bytes.startswith(b"<!--", pos):
+        end = raw_bytes.find(b"-->", pos + 4)
         if end == -1:
             return True
-        pos = end + 3
-        while pos < n and s[pos].isspace():
-            pos += 1
-    tail = s[pos:] if pos else s
+        pos = _skip_ws_bom_and_invalid_utf8(raw_bytes, end + 3, skip_bom=False)
+
+    tail = raw_bytes[pos : pos + 64].decode("utf-8", errors="ignore")
     return _HTML_FRAGMENT_PREFIX_RE.match(tail) is not None
 
 
@@ -578,7 +639,14 @@ def _check_robots(dist_dir: Path, expected_site_url: str) -> CheckResult:
     if not robots_path.is_file():
         return CheckResult("1_robots_txt", "robots.txt RFC 9309 allow", False, [f"Missing {robots_path}"])
 
-    raw_bytes = robots_path.read_bytes()
+    raw_bytes, robots_size = _read_bounded_bytes(robots_path)
+    if raw_bytes is None:
+        return CheckResult(
+            "1_robots_txt",
+            "robots.txt RFC 9309 allow",
+            False,
+            [f"robots.txt size {robots_size} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"],
+        )
     if _is_html_shell(raw_bytes):
         return CheckResult(
             "1_robots_txt",
@@ -931,8 +999,14 @@ def _check_llms_txt(
             {"present": False},
         )
 
-    raw_bytes = llms_path.read_bytes()
-    size_bytes = len(raw_bytes)
+    raw_bytes, size_bytes = _read_bounded_bytes(llms_path)
+    if raw_bytes is None:
+        return CheckResult(
+            "5_llms_txt",
+            "Valid /llms.txt < 100 KB Markdown",
+            False,
+            [f"llms.txt size {size_bytes} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"],
+        )
     if size_bytes == 0:
         errors.append("llms.txt is empty")
     if size_bytes >= MAX_LLMS_TXT_BYTES:
@@ -987,35 +1061,83 @@ def _check_llms_txt(
     )
 
 
+def _has_strict_crlf_line_endings(raw_bytes: bytes) -> bool:
+    """Verify strict RFC 4180 CRLF line endings in O(1) extra memory (no byte copies)."""
+    if not raw_bytes.endswith(b"\r\n"):
+        return False
+    n = len(raw_bytes)
+    pos = 0
+    while True:
+        cr = raw_bytes.find(b"\r", pos)
+        if cr == -1:
+            break
+        if cr + 1 >= n or raw_bytes[cr + 1] != 0x0A:
+            return False
+        pos = cr + 2
+    pos = 0
+    while True:
+        lf = raw_bytes.find(b"\n", pos)
+        if lf == -1:
+            break
+        if lf == 0 or raw_bytes[lf - 1] != 0x0D:
+            return False
+        pos = lf + 1
+    return True
+
+
 def _parse_and_validate_csv(
     raw_bytes: bytes,
     rel: str,
     errors: list[str],
+    *,
+    max_bytes: int | None = None,
 ) -> tuple[list[str], int] | None:
-    if _is_html_shell(raw_bytes):
+    limit = MAX_DATASET_BYTES if max_bytes is None else max_bytes
+    if len(raw_bytes) > limit:
+        errors.append(
+            f"{rel}: payload size {len(raw_bytes)} bytes exceeds max dataset limit ({limit} bytes)"
+        )
+        return None
+    if _is_html_shell(raw_bytes, max_bytes=limit):
         errors.append(f"{rel}: contains HTML shell instead of .csv data")
         return None
+
+    header: list[str] | None = None
+    width = 0
+    data_row_count = 0
+    row_width_errors = 0
     try:
-        text = raw_bytes.decode("utf-8")
+        with io.TextIOWrapper(io.BytesIO(raw_bytes), encoding="utf-8", newline="") as stream:
+            reader = csv.reader(stream, strict=True)
+            for idx, row in enumerate(reader, start=1):
+                if idx == 1:
+                    header = row
+                    width = len(header)
+                    continue
+                data_row_count += 1
+                if width > 0 and len(row) != width:
+                    if row_width_errors < 20:
+                        errors.append(f"{rel}: CSV row {idx} has {len(row)} cols, expected {width}")
+                    elif row_width_errors == 20:
+                        errors.append(f"{rel}: additional CSV column-width mismatches truncated")
+                    row_width_errors += 1
     except UnicodeDecodeError as exc:
         errors.append(f"{rel}: invalid UTF-8 ({exc})")
         return None
+    except csv.Error as exc:
+        if not _has_strict_crlf_line_endings(raw_bytes):
+            errors.append(f"{rel}: CSV does not use RFC 4180 CRLF line endings")
+        errors.append(f"{rel}: CSV parse error ({exc})")
+        return None
 
-    stripped_crlf = raw_bytes.replace(b"\r\n", b"")
-    if not raw_bytes.endswith(b"\r\n") or b"\n" in stripped_crlf or b"\r" in stripped_crlf:
+    if not _has_strict_crlf_line_endings(raw_bytes):
         errors.append(f"{rel}: CSV does not use RFC 4180 CRLF line endings")
 
-    rows = list(csv.reader(io.StringIO(text, newline="")))
-    if len(rows) < 2 or not rows[0]:
+    if not header or data_row_count < 1:
         errors.append(f"{rel}: CSV must have a header row and >= 1 data row")
         return None
 
-    header = rows[0]
-    width = len(header)
-    for idx, row in enumerate(rows[1:], start=2):
-        if len(row) != width:
-            errors.append(f"{rel}: CSV row {idx} has {len(row)} cols, expected {width}")
-    return (header, len(rows) - 1)
+    return (header, data_row_count)
 
 
 def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
@@ -1032,7 +1154,17 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
         if suffix not in (".json", ".csv"):
             continue
         rel = fpath.relative_to(dist_dir).as_posix()
-        raw_bytes = fpath.read_bytes()
+        raw_bytes, file_size = _read_bounded_bytes(fpath)
+        if raw_bytes is None:
+            errors.append(
+                f"{rel}: file size {file_size} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"
+            )
+            if suffix == ".csv":
+                csv_attempted.add(fpath.resolve())
+                csv_checked.append(rel)
+            else:
+                json_checked.append(rel)
+            continue
 
         if suffix == ".csv":
             resolved = fpath.resolve()
@@ -1066,11 +1198,18 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
     if not dp_path.is_file():
         errors.append(f"Missing Frictionless datapackage.json at {dp_path}")
     else:
-        try:
-            dp = json.loads(dp_path.read_text("utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"data/datapackage.json: invalid JSON ({exc})")
+        dp_bytes, dp_size = _read_bounded_bytes(dp_path)
+        if dp_bytes is None:
+            errors.append(
+                f"data/datapackage.json: file size {dp_size} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"
+            )
             dp = None
+        else:
+            try:
+                dp = json.loads(dp_bytes.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                errors.append(f"data/datapackage.json: invalid JSON ({exc})")
+                dp = None
 
         if isinstance(dp, dict):
             if "license" in dp:
@@ -1107,7 +1246,12 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                     if not target.is_file():
                         errors.append(f"data/datapackage.json resource {rname!r}: missing file {target}")
                         continue
-                    disk_bytes = target.read_bytes()
+                    disk_bytes, disk_size = _read_bounded_bytes(target)
+                    if disk_bytes is None:
+                        errors.append(
+                            f"data/datapackage.json resource {rname!r}: file size {disk_size} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"
+                        )
+                        continue
                     disk_sha = hashlib.sha256(disk_bytes).hexdigest()
                     if res.get("bytes") != len(disk_bytes):
                         errors.append(
@@ -1194,7 +1338,14 @@ def _check_sitemap_and_html_links(
     if not sitemap_path.is_file():
         return CheckResult("7_sitemap_and_links", "Valid sitemap.xml & in-HTML links", False, [f"Missing {sitemap_path}"])
 
-    raw_bytes = sitemap_path.read_bytes()
+    raw_bytes, sitemap_size = _read_bounded_bytes(sitemap_path)
+    if raw_bytes is None:
+        return CheckResult(
+            "7_sitemap_and_links",
+            "Valid sitemap.xml & in-HTML links",
+            False,
+            [f"sitemap.xml size {sitemap_size} bytes exceeds max dataset limit ({MAX_DATASET_BYTES} bytes)"],
+        )
     if _is_html_shell(raw_bytes):
         return CheckResult(
             "7_sitemap_and_links",

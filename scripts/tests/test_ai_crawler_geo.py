@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
+import itertools
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from scripts import verify_ai_crawler_geo as geo
 
@@ -795,6 +798,117 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
         self.assertEqual(len(report["checks"]), 7)
         for chk in report["checks"]:
             self.assertTrue(chk["passed"], msg=f"{chk['check_id']}: {chk['errors']}")
+
+    def test_astra_w3_86_a1_bounded_size_cap_fail_closed(self) -> None:
+        self.assertEqual(geo.MAX_DATASET_BYTES, 16 * 1024 * 1024)
+
+        # Direct oversized payloads (>16 MiB) fail closed in _is_html_shell without decoding
+        oversized_comment = b"<!--" + b"x" * (geo.MAX_DATASET_BYTES + 1)
+        self.assertTrue(geo._is_html_shell(oversized_comment))
+        oversized_json = b'{"ok":true}' + b" " * (geo.MAX_DATASET_BYTES + 1)
+        self.assertTrue(geo._is_html_shell(oversized_json))
+
+        # Exact boundary with custom max_bytes: == limit allowed for non-HTML, limit + 1 fails closed
+        self.assertFalse(geo._is_html_shell(b'{"a":1}' + b" " * (1024 - 7), max_bytes=1024))
+        self.assertTrue(geo._is_html_shell(b'{"a":1}' + b" " * (1025 - 7), max_bytes=1024))
+
+        # Direct _parse_and_validate_csv rejects oversized payloads before decoding
+        errs: list[str] = []
+        oversized_csv = b"id,sats\r\n" + b"a" * 2048 + b",1\r\n"
+        self.assertIsNone(geo._parse_and_validate_csv(oversized_csv, "big.csv", errs, max_bytes=1024))
+        self.assertEqual(len(errs), 1)
+        self.assertIn("exceeds max dataset limit", errs[0])
+
+        # End-to-end verify_dist rejects oversized CSV/JSON/robots/sitemap without OOM or crash
+        with tempfile.TemporaryDirectory(prefix="geo-w386-a1-") as tmp:
+            dist = Path(tmp)
+            _create_valid_minimal_dist(dist)
+            big_csv = b"id,sats\r\n" + (b"tx1,5000000000\r\n" * 200)  # > 2048 B
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(big_csv)
+            big_robots = (dist / "robots.txt").read_bytes() + (b"\n# " + b"r" * 3000)
+            (dist / "robots.txt").write_bytes(big_robots)
+            big_sitemap = (dist / "sitemap.xml").read_bytes() + (b"<!-- " + b"s" * 3000 + b" -->\n")
+            (dist / "sitemap.xml").write_bytes(big_sitemap)
+
+            with mock.patch.object(geo, "MAX_DATASET_BYTES", 2048):
+                results = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}
+
+            self.assertFalse(results["1_robots_txt"].passed)
+            self.assertIn("exceeds max dataset limit", "\n".join(results["1_robots_txt"].errors))
+            self.assertFalse(results["6_json_csv_datapackage"].passed)
+            self.assertIn("exceeds max dataset limit", "\n".join(results["6_json_csv_datapackage"].errors))
+            self.assertFalse(results["7_sitemap_and_links"].passed)
+            self.assertIn("exceeds max dataset limit", "\n".join(results["7_sitemap_and_links"].errors))
+
+    def test_astra_w3_86_a2_csv_error_returns_failing_check_result(self) -> None:
+        # Exact Astra W3-86 A-2 PoC: oversized CSV field (>131072 B default csv.field_size_limit)
+        poc_raw = b"header\r\n" + b"A" * 200_000 + b"\r\n"
+        errs: list[str] = []
+        self.assertIsNone(geo._parse_and_validate_csv(poc_raw, "x.csv", errs))
+        self.assertTrue(errs)
+        self.assertIn("CSV parse error", "\n".join(errs))
+
+        # Malformed RFC 4180 quoting also caught cleanly as csv.Error
+        for label, bad_csv in (
+            ("unclosed-quote", b'id,sats\r\n"unclosed,1\r\n'),
+            ("unescaped-inner-quote", b'id,sats\r\n"a"b,1\r\n'),
+        ):
+            q_errs: list[str] = []
+            self.assertIsNone(
+                geo._parse_and_validate_csv(bad_csv, f"{label}.csv", q_errs),
+                msg=f"Malformed CSV {label} was not rejected",
+            )
+            self.assertIn("CSV parse error", "\n".join(q_errs))
+
+        # End-to-end verify_dist returns CheckResult(passed=False) instead of crashing
+        with tempfile.TemporaryDirectory(prefix="geo-w386-a2-") as tmp:
+            dist = Path(tmp)
+            _create_valid_minimal_dist(dist)
+            oversized_field_csv = b"id,sats\r\n" + b"A" * 200_000 + b",5000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(oversized_field_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(oversized_field_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(oversized_field_csv).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+
+            results = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}
+            r6 = results["6_json_csv_datapackage"]
+            self.assertFalse(r6.passed)
+            self.assertIn("CSV parse error", "\n".join(r6.errors))
+
+    def test_astra_w3_86_a4_low_memory_strict_crlf_scanner(self) -> None:
+        # Exhaustive equivalence vs reference semantics across all token strings up to length 4
+        tokens = (b"a", b"\r", b"\n", b"\r\n")
+        for length in range(0, 5):
+            for combo in itertools.product(tokens, repeat=length):
+                raw = b"".join(combo)
+                stripped = raw.replace(b"\r\n", b"")
+                expected = raw.endswith(b"\r\n") and (b"\n" not in stripped) and (b"\r" not in stripped)
+                self.assertEqual(
+                    geo._has_strict_crlf_line_endings(raw),
+                    expected,
+                    msg=f"CRLF mismatch on {raw!r}",
+                )
+
+        # Explicit mid-file bare \n and \r rejections via _parse_and_validate_csv
+        for label, bad_csv in (
+            ("mid-bare-lf", b"id,sats\r\ntx1,1\ntx2,2\r\n"),
+            ("mid-bare-cr", b"id,sats\r\ntx1,1\rtx2,2\r\n"),
+            ("double-cr-lf", b"id,sats\r\r\ntx1,1\r\n"),
+            ("cr-double-lf", b"id,sats\r\n\ntx1,1\r\n"),
+            ("missing-eof-crlf", b"id,sats\r\ntx1,1"),
+        ):
+            errs: list[str] = []
+            geo._parse_and_validate_csv(bad_csv, f"{label}.csv", errs)
+            self.assertIn("CRLF", "\n".join(errs), msg=f"Failed to flag CRLF for {label}: {errs}")
+
+        # Guard against regression back to full-file byte copy or list(csv.reader(...))
+        src = inspect.getsource(geo._parse_and_validate_csv)
+        self.assertNotIn("raw_bytes.replace(", src)
+        self.assertNotIn("list(csv.reader(", src)
 
 
 if __name__ == "__main__":

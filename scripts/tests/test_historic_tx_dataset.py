@@ -1005,6 +1005,73 @@ class HistoricTxDatasetTests(unittest.TestCase):
             self.assertIn("MISSING", missing.stderr)
             self.assertIn("datapackage.json", missing.stderr)
 
+    def test_astra_w3_86_a3_strict_https_url_validation(self) -> None:
+        rejected_urls = (
+            # Empty / blank / credentialed userinfo
+            "https://@evil.example/",
+            "https://:@evil.example/",
+            "https://user@evil.example/",
+            "https://user:pass@evil.example/",
+            "https://evil.example@/",
+            # Percent-encoded hostnames & IPv6 zone IDs
+            "https://evil%2eexample/",
+            "https://%65vil.example/",
+            "https://good.example%2f.evil.example/",
+            "https://[::1%25eth0]/",
+            # Backslashes & control/invisible/surrogate/whitespace chars
+            "https://evil.example\\foo",
+            "https://evil.example/a\\b",
+            "https://evil.example/\x00a",
+            "https://evil.example/\x1fa",
+            "https://evil.example/\x7fa",
+            "https://evil.example/\u0085a",
+            "https://evil.example/\u200ba",
+            "https://evil.example/\u00a0a",
+            "https://evil.example/\ud800",
+            # Illegal host characters, malformed DNS labels, non-ASCII authority
+            'https://evil.example"onclick="x/',
+            "https://evil<x>.example/",
+            "https://evil^x.example/",
+            "https://evil|x.example/",
+            "https://.evil.example/",
+            "https://evil..example/",
+            "https://evil.example./",
+            "https://-evil.example/",
+            "https://evil-.example/",
+            "https://evil_host.example/",
+            "https://evil.example\uff0f/",
+            # Invalid / ambiguous ports
+            "https://evil.example:0/",
+            "https://evil.example:/",
+            "https://evil.example:+443/",
+            "https://evil.example:0443/",
+            "https://evil.example:65536/",
+            # WHATWG numeric-host / non-canonical IPv4 differentials & bad IPv6
+            "https://127.1/",
+            "https://2130706433/",
+            "https://0177.0.0.1/",
+            "https://0x7f.0.0.1/",
+            "https://evil.0x1/",
+            "https://[bad]/",
+            "https://[::1]extra/",
+        )
+        for bad_url in rejected_urls:
+            with self.assertRaises(ValueError, msg=f"validate_https_url accepted {bad_url!r}"):
+                mod.validate_https_url(bad_url)
+            with self.assertRaises(ValueError, msg=f"_esc_url accepted {bad_url!r}"):
+                mod._esc_url(bad_url)
+
+        # Positive controls: canonical HTTPS domains, percent-encoded UTF-8 paths, valid ports & IPv4/IPv6 literals
+        for good_url in (
+            "https://mempool.space/tx/abc",
+            "https://beihaili.github.io/Stories-about-Bitcoin/zh/%E7%AC%AC01%E7%AB%A0.html",
+            "https://example.org:443/path?a=1#frag",
+            "https://127.0.0.1:8443/ok",
+            "https://[2001:db8::1]:443/ok",
+        ):
+            self.assertEqual(mod.validate_https_url(good_url), good_url)
+            self.assertTrue(mod._esc_url(good_url).startswith("https://"))
+
 
 if __name__ == "__main__":
     unittest.main()
