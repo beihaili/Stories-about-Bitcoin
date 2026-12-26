@@ -82,10 +82,19 @@ def _create_valid_minimal_dist(
             },
             {
                 "name": "tx-csv",
+                "profile": "tabular-data-resource",
                 "path": "bitcoin-historic-txs.csv",
+                "format": "csv",
                 "bytes": len(csv_bytes),
                 "hash": f"sha256:{hashlib.sha256(csv_bytes).hexdigest()}",
+                "row_count": 1,
                 "licenses": licenses,
+                "schema": {
+                    "fields": [
+                        {"name": "id", "type": "string"},
+                        {"name": "sats", "type": "integer"},
+                    ]
+                },
             },
             {
                 "name": "tx-html",
@@ -170,6 +179,67 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
         self.assertFalse(bar_allowed)
         self.assertTrue(bar_explicit)
 
+    def test_rfc9309_utf8_octet_length_and_product_token_prefix_matching(self) -> None:
+        # Astra W3-62 P1-A: UTF-8 octet length (not Unicode codepoint length) decides longest match.
+        # "/中" is 1+3=4 UTF-8 bytes (2 chars), "/abc" is 4 UTF-8 bytes (4 chars);
+        # "/中文" is 1+6=7 UTF-8 bytes (3 chars) vs "/abcde" (6 bytes), and
+        # on path "/中/a", "/中" (4 bytes, 2 chars) MUST beat "/中" prefix "/" (1 byte) AND
+        # "/中" (4 bytes) vs "/*" (2 bytes); specifically test "/中" (4 bytes, 2 chars) vs
+        # "/*a" (3 bytes, 3 chars) on path "/中a": char len would pick "/*a" (3 > 2),
+        # UTF-8 octet len picks "/中" (4 > 3)!
+        utf8_parsed = geo.parse_robots_txt(
+            "User-agent: *\n"
+            "Allow: /*a\n"
+            "Disallow: /中\n"
+        )
+        allowed, _, reason = geo.evaluate_robots_policy(utf8_parsed, "Googlebot", "/中a")
+        self.assertFalse(allowed, msg=f"Expected /中 (4 UTF-8 bytes) to beat /*a (3 bytes), got {reason}")
+        self.assertEqual(reason, "disallow: /中")
+
+        # Tie on UTF-8 byte length (4 == 4): Allow beats Disallow
+        utf8_tie = geo.parse_robots_txt(
+            "User-agent: *\n"
+            "Disallow: /中\n"
+            "Allow: /*ab\n"
+        )
+        allowed_tie, _, reason_tie = geo.evaluate_robots_policy(utf8_tie, "Googlebot", "/中ab")
+        self.assertTrue(allowed_tie, msg=f"Expected 4-byte Allow /*ab to tie-break over 4-byte /中, got {reason_tie}")
+
+        # Astra W3-62 P1-B: Product-token matching (GPTBot/2.0 -> User-agent: GPTBot, not *)
+        token_parsed = geo.parse_robots_txt(
+            "User-agent: GPTBot\n"
+            "Disallow: /secret\n\n"
+            "User-agent: Googlebot\n"
+            "Disallow: /g-blocked\n\n"
+            "User-agent: Googlebot-News\n"
+            "Allow: /g-blocked\n\n"
+            "User-agent: *\n"
+            "Allow: /\n"
+        )
+        gpt_ver_allowed, gpt_ver_explicit, _ = geo.evaluate_robots_policy(token_parsed, "GPTBot/2.0", "/secret")
+        self.assertFalse(gpt_ver_allowed)
+        self.assertTrue(gpt_ver_explicit)
+
+        gpt_comment_allowed, gpt_comment_explicit, _ = geo.evaluate_robots_policy(
+            token_parsed, "GPTBot/2.0 (+https://openai.com/gptbot)", "/secret"
+        )
+        self.assertFalse(gpt_comment_allowed)
+        self.assertTrue(gpt_comment_explicit)
+
+        # Delimited sub-product token falls back to Googlebot if no exact group, while exact Googlebot-News wins
+        img_allowed, img_explicit, _ = geo.evaluate_robots_policy(token_parsed, "Googlebot-Image/1.0", "/g-blocked")
+        self.assertFalse(img_allowed)
+        self.assertTrue(img_explicit)
+
+        news_allowed, news_explicit, _ = geo.evaluate_robots_policy(token_parsed, "Googlebot-News/1.0", "/g-blocked")
+        self.assertTrue(news_allowed)
+        self.assertTrue(news_explicit)
+
+        # Unrelated suffix without delimiter must NOT match GPTBot
+        other_allowed, other_explicit, _ = geo.evaluate_robots_policy(token_parsed, "GPTBotEvil/1.0", "/secret")
+        self.assertTrue(other_allowed)
+        self.assertFalse(other_explicit)
+
     def test_synthetic_valid_dist_passes_all_7_checks(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-ok-") as tmp:
             dist = Path(tmp)
@@ -195,6 +265,20 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertIn("OAI-SearchBot", joined)
             self.assertIn("PerplexityBot", joined)
 
+            # Disallowing datapackage.json must also fail Check 1
+            _create_valid_minimal_dist(dist)
+            robots_txt = (dist / "robots.txt").read_text("utf-8")
+            (dist / "robots.txt").write_text(
+                robots_txt.replace(
+                    "User-agent: GPTBot\nAllow: /",
+                    "User-agent: GPTBot\nAllow: /\nDisallow: /data/datapackage.json",
+                ),
+                encoding="utf-8",
+            )
+            r1_dp = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["1_robots_txt"]
+            self.assertFalse(r1_dp.passed)
+            self.assertIn("datapackage.json", "\n".join(r1_dp.errors))
+
     def test_check2_detects_blank_spa_shell_and_missing_sibling_table(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-spa-") as tmp:
             dist = Path(tmp)
@@ -219,6 +303,23 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertIn("0 visible first-byte words", joined)
             self.assertIn("#root", joined)
             self.assertIn("<table><thead><th>", joined)
+
+            # Void elements (<img>/<br>) inside an empty #root must NOT leak outside words into #root
+            _create_valid_minimal_dist(dist)
+            (dist / "index.html").write_text(
+                "<!doctype html><html><head>"
+                '<link rel="canonical" href="https://example.org/" />'
+                "</head><body>"
+                '<div id="root"><img src="logo.png"><br></div>'
+                f'<main><p>{_make_filler_words(95)}</p>'
+                '<a href="https://example.org/data/bitcoin-historic-txs.html">T</a></main>'
+                "</body></html>",
+                encoding="utf-8",
+            )
+            r2_void = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["2_first_byte_html_and_tables"]
+            self.assertFalse(r2_void.passed)
+            self.assertEqual(r2_void.details["pages"]["index.html"]["spa_roots"]["root"], 0)
+            self.assertIn("#root", "\n".join(r2_void.errors))
 
     def test_check3_detects_canonical_over_64kb_preview_host_github_io_and_collapsed_routes(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-canon-") as tmp:
@@ -264,21 +365,54 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertFalse(r3.passed)
             self.assertIn("Collapsed canonical", "\n".join(r3.errors))
 
+            # Canonical placed in <body> instead of <head> must fail Check 3
+            _create_valid_minimal_dist(dist, site_url="https://example.org")
+            (dist / "index.html").write_text(
+                "<!doctype html><html><head><title>Bad Canonical Placement</title></head>"
+                "<body><div id=\"root\"><main>"
+                '<link rel="canonical" href="https://example.org/" />'
+                f"<p>{_make_filler_words(95)}</p></main></div></body></html>",
+                encoding="utf-8",
+            )
+            r3_body = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["3_canonical_links"]
+            self.assertFalse(r3_body.passed)
+            self.assertIn("<head>", "\n".join(r3_body.errors))
+
     def test_check4_detects_noindex_meta_and_headers(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-noindex-") as tmp:
             dist = Path(tmp)
+            # 1. HTML <meta name="robots" content="noindex"> alone (without _headers) must fail Check 4
             _create_valid_minimal_dist(dist)
             idx = (dist / "index.html").read_text("utf-8")
             (dist / "index.html").write_text(
                 idx.replace("<title>", '<meta name="robots" content="noindex, follow" /><title>'),
                 encoding="utf-8",
             )
+            r4_meta = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["4_zero_noindex"]
+            self.assertFalse(r4_meta.passed)
+            joined_meta = "\n".join(r4_meta.errors)
+            self.assertIn("index.html", joined_meta)
+            self.assertIn("noindex", joined_meta)
+
+            # 2. Bot-specific meta (e.g. googlebot-news) alone must also fail Check 4
+            _create_valid_minimal_dist(dist)
+            idx = (dist / "index.html").read_text("utf-8")
+            (dist / "index.html").write_text(
+                idx.replace("<title>", '<meta name="googlebot-news" content="noindex" /><title>'),
+                encoding="utf-8",
+            )
+            r4_bot = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["4_zero_noindex"]
+            self.assertFalse(r4_bot.passed)
+            self.assertIn("googlebot-news", "\n".join(r4_bot.errors))
+
+            # 3. _headers X-Robots-Tag: noindex alone (with clean HTML) must fail Check 4
+            _create_valid_minimal_dist(dist)
             (dist / "_headers").write_text("/*\n  X-Robots-Tag: noindex\n", encoding="utf-8")
-            r4 = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["4_zero_noindex"]
-            self.assertFalse(r4.passed)
-            joined = "\n".join(r4.errors)
-            self.assertIn("noindex", joined)
-            self.assertIn("_headers", joined)
+            r4_hdr = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["4_zero_noindex"]
+            self.assertFalse(r4_hdr.passed)
+            joined_hdr = "\n".join(r4_hdr.errors)
+            self.assertIn("_headers", joined_hdr)
+            self.assertIn("noindex", joined_hdr)
 
     def test_check5_detects_html_shell_oversized_and_broken_links_in_llms_txt(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-llms-") as tmp:
@@ -316,6 +450,75 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertIn("redundant singular 'license'", joined)
             self.assertIn("bytes=999999", joined)
             self.assertIn("HTML shell", joined)
+
+    def test_check6_detects_soft200_html_fragments_and_csv_header_or_rowcount_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="geo-csv-hardening-") as tmp:
+            dist = Path(tmp)
+            # 1. Soft-200 HTML fragments & comment/XML-prefixed HTML served as CSV (even with CRLF & 2+ lines)
+            for label, payload in (
+                ("head-fragment", b"<head><title>404 Not Found</title></head>\r\n<body>404</body>\r\n"),
+                ("body-fragment", b"<body><h1>404 Not Found</h1></body>\r\n<p>Missing</p>\r\n"),
+                ("div-spa-fragment", b'<div id="root"></div>\r\n<script src="/app.js"></script>\r\n'),
+                ("comment-prefixed-html", b"<!-- CDN Soft-200 -->\r\n<!doctype html><html><body>404</body></html>\r\n"),
+                ("xml-prefixed-xhtml", b'<?xml version="1.0"?>\r\n<!DOCTYPE html><html><body>404</body></html>\r\n'),
+            ):
+                _create_valid_minimal_dist(dist)
+                csv_path = dist / "data" / "bitcoin-historic-txs.csv"
+                csv_path.write_bytes(payload)
+                # Also update datapackage digest so only HTML-shell detection can catch it cleanly
+                dp_path = dist / "data" / "datapackage.json"
+                dp = json.loads(dp_path.read_text("utf-8"))
+                for res in dp["resources"]:
+                    if res["path"] == "bitcoin-historic-txs.csv":
+                        res["bytes"] = len(payload)
+                        res["hash"] = f"sha256:{hashlib.sha256(payload).hexdigest()}"
+                dp_path.write_text(json.dumps(dp), encoding="utf-8")
+
+                r6 = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+                self.assertFalse(r6.passed, msg=f"Soft-200 CSV payload {label} was not rejected")
+                self.assertIn("HTML shell", "\n".join(r6.errors), msg=f"Expected HTML shell error for {label}: {r6.errors}")
+
+            # 2. CSV header mismatch vs datapackage.json schema.fields (with matching bytes/hash)
+            _create_valid_minimal_dist(dist)
+            bad_header_csv = b"wrong_id,wrong_sats\r\ntx1,5000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(bad_header_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(bad_header_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(bad_header_csv).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_hdr = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_hdr.passed)
+            self.assertIn("CSV header mismatch", "\n".join(r6_hdr.errors))
+
+            # 3. CSV row_count mismatch vs datapackage.json
+            _create_valid_minimal_dist(dist)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["row_count"] = 99
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_rc = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_rc.passed)
+            self.assertIn("row_count=99", "\n".join(r6_rc.errors))
+
+            # 4. LF-only CSV header line (even when EOF ends with CRLF)
+            _create_valid_minimal_dist(dist)
+            lf_hdr_csv = b"id,sats\ntx1,5000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(lf_hdr_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(lf_hdr_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(lf_hdr_csv).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_lf = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_lf.passed)
+            self.assertIn("CRLF", "\n".join(r6_lf.errors))
 
     def test_check7_detects_unlinked_sitemap_url_and_spa_catchall_redirect(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-sm-") as tmp:
@@ -361,6 +564,31 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertIn("bitcoin-historic-txs.json", joined_non_html)
             self.assertIn("bitcoin-historic-txs.csv", joined_non_html)
             self.assertIn("HTML page with a valid canonical", joined_non_html)
+
+            # Empty <url></url> without <loc> must fail Check 7
+            _create_valid_minimal_dist(dist)
+            sm = (dist / "sitemap.xml").read_text("utf-8")
+            (dist / "sitemap.xml").write_text(
+                sm.replace("</urlset>", "  <url></url>\n</urlset>"),
+                encoding="utf-8",
+            )
+            r7_empty = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["7_sitemap_and_links"]
+            self.assertFalse(r7_empty.passed)
+            self.assertIn("empty <loc>", "\n".join(r7_empty.errors))
+
+            # Query string on HonKit route in sitemap.xml must fail Check 7
+            _create_valid_minimal_dist(dist, site_url=geo.DEFAULT_SITE_URL)
+            sm = (dist / "sitemap.xml").read_text("utf-8")
+            (dist / "sitemap.xml").write_text(
+                sm.replace(
+                    "</urlset>",
+                    f"  <url><loc>{geo.DEFAULT_SITE_URL}/zh/?lang=zh</loc></url>\n</urlset>",
+                ),
+                encoding="utf-8",
+            )
+            r7_q = {r.check_id: r for r in geo.verify_dist(dist, geo.DEFAULT_SITE_URL, repo_root=REPO_ROOT)}["7_sitemap_and_links"]
+            self.assertFalse(r7_q.passed)
+            self.assertIn("query or fragment", "\n".join(r7_q.errors))
 
     def test_public_and_index_sources_pass_all_7_checks(self) -> None:
         """Runs even in pre-build CI before new-website/dist exists."""

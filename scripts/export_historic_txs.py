@@ -346,9 +346,6 @@ def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dic
 
         non_wit_parts.extend((prev_txid, prev_vout_bytes, script_varint, script_sig, seq_bytes))
 
-    if is_coinbase and vin_count != 1:
-        raise WireDecodeError(f"Coinbase transaction must have vin_count == 1, got {vin_count}")
-
     if (
         is_coinbase
         and block_height is not None
@@ -687,7 +684,7 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
             if row["wtxid"] != row["txid"]
             else '<div class="sub">wTxID = TxID (legacy)</div>'
         )
-        raw_sha = _esc(row["raw_hex_sha256"])
+        raw_sha_prefix = _esc(str(row["raw_hex_sha256"])[:16])
         story_url = _esc_url(row["story_url_en"])
         primary_url = _esc_url(row["primary_source_url"])
         lab_url = _esc_url(row["lab_url"])
@@ -699,13 +696,13 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
             f'            <td><code>{_esc(row["date_utc"])}</code>'
             f'<div class="sub">checked {_esc(row["checked_date_utc"])}</div></td>\n'
             f'            <td><code>#{row["block_height"]:,}</code>'
-            f'<div class="sub"><code>{_esc(row["block_hash"][:16])}…</code></div></td>\n'
+            f'<div class="sub"><code>{_esc(str(row["block_hash"])[:16])}…</code></div></td>\n'
             f'            <td class="mono-col"><code>{txid}</code>{wtxid_line}'
-            f'<div class="sub">SHA-256(raw): <code>{raw_sha[:16]}…</code></div></td>\n'
+            f'<div class="sub">SHA-256(raw): <code>{raw_sha_prefix}…</code></div></td>\n'
             f'            <td class="num"><code>{row["raw_byte_size"]:,}</code> B'
             f'<div class="sub">{row["weight_wu"]:,} WU · {row["vsize_vb"]:,} vB</div></td>\n'
-            f'            <td class="num"><code>{row["input_count"]}</code> / '
-            f'<code>{row["output_count"]}</code></td>\n'
+            f'            <td class="num"><code>{_esc(row["input_count"])}</code> / '
+            f'<code>{_esc(row["output_count"])}</code></td>\n'
             f'            <td class="num"><code>{_esc(row["total_output_sats"])}</code> sats'
             f'<div class="sub">{_esc(row["total_output_btc"])} BTC</div></td>\n'
             f'            <td><a href="{story_url}"><code>{_esc(row["story_slug"])}</code></a>'
@@ -774,10 +771,10 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
         "  <body>\n"
         "    <main>\n"
         f"      <h1>{_esc(payload['title'])}</h1>\n"
-        f"      <p>Static, zero-JavaScript citation table of <strong>{s['total_verified_txs']} cryptographically verified "
+        f"      <p>Static, zero-JavaScript citation table of <strong>{_esc(s['total_verified_txs'])} cryptographically verified "
         f"Bitcoin mainnet transactions</strong> ({_esc(s['earliest_date_utc'])} to {_esc(s['latest_date_utc'])}), "
-        f"totaling <code>{s['total_raw_bytes']:,}</code> raw bytes, <code>{s['total_inputs']}</code> inputs, "
-        f"<code>{s['total_outputs']}</code> outputs, and <code>{_esc(s['total_output_sats'])}</code> output satoshis "
+        f"totaling <code>{s['total_raw_bytes']:,}</code> raw bytes, <code>{_esc(s['total_inputs'])}</code> inputs, "
+        f"<code>{_esc(s['total_outputs'])}</code> outputs, and <code>{_esc(s['total_output_sats'])}</code> output satoshis "
         f"({_esc(s['total_output_btc'])} BTC). Last verified (UTC): <code>{checked}</code>.</p>\n"
         '      <section class="meta" aria-label="Methodology and downloads">\n'
         "        <h2>Methodology, Scope &amp; Downloads</h2>\n"
@@ -798,8 +795,8 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
         "      </section>\n"
         '      <h2>Verified Mainnet Transaction Table</h2>\n'
         f'      <p>Every row below matches <code>bitcoin-historic-txs.json</code> and '
-        f'<code>bitcoin-historic-txs.csv</code> row-for-row ({s["legacy_tx_count"]} legacy, '
-        f'{s["segwit_tx_count"]} SegWit, {s["coinbase_tx_count"]} coinbase). The CSV export '
+        f'<code>bitcoin-historic-txs.csv</code> row-for-row ({_esc(s["legacy_tx_count"])} legacy, '
+        f'{_esc(s["segwit_tx_count"])} SegWit, {_esc(s["coinbase_tx_count"])} coinbase). The CSV export '
         'applies CWE-1236 spreadsheet formula neutralization (prefixing leading '
         '<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, CR, or LF '
         'with <code>\'</code>); because none of the current rows begin with a formula trigger, '
@@ -1150,7 +1147,7 @@ def render_index_geo_fallback(
         "Satoshi Nakamoto's Genesis Block, SegWit, Taproot, Lightning, Ordinals, Runes, spot ETFs, "
         "and the $100,000 milestone. Book prose is licensed under CC BY-SA 4.0, the verified primary-"
         f"source transaction dataset is licensed under {_esc(payload['license'])} "
-        f"(<code>{SPDX_LICENSE_ID}</code>), and website source code is MIT-licensed.</p>\n"
+        f"(<code>{_esc(SPDX_LICENSE_ID)}</code>), and website source code is MIT-licensed.</p>\n"
         '          <nav aria-label="Primary reading and dataset links">\n'
         f'            <a href="{zh_home}">中文版电子书 ({len(chapters)} 章)</a> ·\n'
         f'            <a href="{en_home}">English Edition ({len(chapters)} Chapters)</a> ·\n'
@@ -1166,11 +1163,11 @@ def render_index_geo_fallback(
         "          </nav>\n"
         "        </header>\n"
         "        <section aria-label=\"Verified Historic Mainnet Transactions\">\n"
-        f"          <h2>Verified Historic Bitcoin Mainnet Transactions ({s['total_verified_txs']} Primary-Source Artifacts)</h2>\n"
+        f"          <h2>Verified Historic Bitcoin Mainnet Transactions ({_esc(s['total_verified_txs'])} Primary-Source Artifacts)</h2>\n"
         f"          <p>Every TxID, wTxID, byte length, BIP-141 weight, and exact integer satoshi "
         "output below is cryptographically SHA-256d verified directly from untruncated raw Bitcoin "
-        f"wire hex ({s['total_raw_bytes']:,} total bytes, {s['total_inputs']} inputs, "
-        f"{s['total_outputs']} outputs, {_esc(s['total_output_btc'])} BTC across "
+        f"wire hex ({s['total_raw_bytes']:,} total bytes, {_esc(s['total_inputs'])} inputs, "
+        f"{_esc(s['total_outputs'])} outputs, {_esc(s['total_output_btc'])} BTC across "
         f"{_esc(s['earliest_date_utc'])} to {_esc(s['latest_date_utc'])}; verified UTC {checked}). "
         f'See the full <a href="{html_url}">zero-JavaScript citation table</a> with checksums and '
         "methodology.</p>\n"
@@ -1224,11 +1221,18 @@ def sync_index_html_fallback(
     expected_block = render_index_geo_fallback(payload, chapters)
 
     current_html = index_path.read_text(encoding="utf-8")
+    if (
+        current_html.count(STATIC_GEO_START_MARKER) != 1
+        or current_html.count(STATIC_GEO_END_MARKER) != 1
+    ):
+        raise ValueError(
+            f"Expected exactly 1 {STATIC_GEO_START_MARKER} and 1 {STATIC_GEO_END_MARKER} marker in {index_path}"
+        )
     start_idx = current_html.find(STATIC_GEO_START_MARKER)
     end_idx = current_html.find(STATIC_GEO_END_MARKER)
-    if start_idx == -1 or end_idx == -1 or end_idx < start_idx:
+    if end_idx < start_idx:
         raise ValueError(
-            f"Missing {STATIC_GEO_START_MARKER} ... {STATIC_GEO_END_MARKER} markers in {index_path}"
+            f"Invalid marker order ({STATIC_GEO_START_MARKER} after {STATIC_GEO_END_MARKER}) in {index_path}"
         )
 
     line_start = current_html.rfind("\n", 0, start_idx)

@@ -80,10 +80,33 @@ _GOOGLE_VERIFICATION_FILE_RE = re.compile(r"^google[0-9a-f]{16}\.html\Z")
 _LATIN_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*")
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 _NOINDEX_RE = re.compile(r"\bnoindex\b", re.IGNORECASE)
-_HTML_SHELL_PREFIX_RE = re.compile(r"^\s*(?:<!doctype\s+html|<html\b)", re.IGNORECASE)
+_HTML_FRAGMENT_PREFIX_RE = re.compile(
+    r"^(?:<!doctype\s+html\b|<(?:html|head|body|title|meta|script|style|div|main|section|article|header|footer|center|h[1-6]|p|pre|noscript|link|table|form|iframe)\b)",
+    re.IGNORECASE,
+)
+_XML_DECL_PREFIX_RE = re.compile(r"^<\?xml\b[^?]*\?>\s*", re.IGNORECASE)
 _URL_EXTRACT_RE = re.compile(r"https?://[^\s<>()\[\]\"'`]+")
 _SKIP_TEXT_TAGS = frozenset({"script", "style", "template", "svg", "noscript"})
 _SPA_ROOT_IDS = frozenset({"root", "app", "__next", "__nuxt"})
+_HTML_VOID_TAGS = frozenset(
+    {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+)
+_PRODUCT_TOKEN_SPLIT_RE = re.compile(r"[/\s(]")
 
 
 @dataclass
@@ -165,26 +188,63 @@ def _robots_pattern_matches(pattern: str, path: str) -> bool:
     return re.match(regex, path) is not None
 
 
+def _extract_robots_product_token(user_agent: str) -> str:
+    """Extract normalized lowercase RFC 9309 product token (e.g. 'GPTBot/2.0' -> 'gptbot')."""
+    ua = user_agent.strip().lower()
+    if not ua or ua == "*":
+        return ua
+    return _PRODUCT_TOKEN_SPLIT_RE.split(ua, maxsplit=1)[0]
+
+
 def evaluate_robots_policy(
     parsed: ParsedRobotsTxt, user_agent: str, path: str
 ) -> tuple[bool, bool, str]:
     """Evaluate RFC 9309 longest-match rule for (user_agent, path).
 
+    Supports RFC 9309 product-token matching (e.g., 'GPTBot/2.0' matches
+    'User-agent: GPTBot' and 'Googlebot-News' matches 'Googlebot' unless a more
+    specific 'Googlebot-News' group exists) and UTF-8 octet-length longest-match
+    rule precedence (§2.2.2).
+
     Returns (allowed, matched_explicit_group, reason).
     """
-    ua_lower = user_agent.lower()
-    specific_rules: list[ParsedRobotsRule] = []
+    ua_lower = user_agent.strip().lower()
+    ua_token = _extract_robots_product_token(ua_lower)
     wildcard_rules: list[ParsedRobotsRule] = []
-    has_specific_group = False
     has_wildcard_group = False
 
+    best_agent_match_len = -1
+    specific_rules: list[ParsedRobotsRule] = []
+    has_specific_group = False
+
     for agents, rules in parsed.groups:
-        if ua_lower != "*" and ua_lower in agents:
-            has_specific_group = True
-            specific_rules.extend(rules)
         if "*" in agents:
             has_wildcard_group = True
             wildcard_rules.extend(rules)
+        if ua_lower == "*":
+            continue
+
+        group_best_len = -1
+        for agent in agents:
+            if agent == "*":
+                continue
+            matched = False
+            if agent == ua_lower or agent == ua_token:
+                matched = True
+            elif ua_token.startswith(agent + "-") or ua_token.startswith(agent + "_"):
+                matched = True
+            if matched:
+                agent_octets = len(agent.encode("utf-8"))
+                if agent_octets > group_best_len:
+                    group_best_len = agent_octets
+
+        if group_best_len >= 0:
+            has_specific_group = True
+            if group_best_len > best_agent_match_len:
+                best_agent_match_len = group_best_len
+                specific_rules = list(rules)
+            elif group_best_len == best_agent_match_len:
+                specific_rules.extend(rules)
 
     if ua_lower == "*":
         active_rules = wildcard_rules
@@ -204,7 +264,8 @@ def evaluate_robots_policy(
             # Empty Disallow means no restriction under RFC 9309
             continue
         if _robots_pattern_matches(rule.pattern, path):
-            plen = len(rule.pattern)
+            # RFC 9309 §2.2.2: specificity is measured in UTF-8 octets
+            plen = len(rule.pattern.encode("utf-8"))
             if plen > best_len or (plen == best_len and rule.directive == "allow"):
                 best_len = plen
                 best_directive = rule.directive
@@ -227,6 +288,7 @@ class _HtmlGeoInspector(HTMLParser):
         self._lines = raw_text.splitlines(keepends=True)
         self._line_byte_offsets = self._compute_line_byte_offsets(self._lines)
 
+        self.in_head = False
         self.in_body = False
         self.skip_depth = 0
         self.visible_chunks: list[str] = []
@@ -270,7 +332,10 @@ class _HtmlGeoInspector(HTMLParser):
         t = tag.lower()
         attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
 
-        if t == "body":
+        if t == "head":
+            self.in_head = True
+        elif t == "body":
+            self.in_head = False
             self.in_body = True
         elif t in _SKIP_TEXT_TAGS:
             self.skip_depth += 1
@@ -280,8 +345,9 @@ class _HtmlGeoInspector(HTMLParser):
             if elem_id in _SPA_ROOT_IDS:
                 self.spa_root_ids_seen.append(elem_id)
                 self.spa_root_text_chunks.setdefault(elem_id, [])
-                self.spa_root_stack.append((elem_id, 1))
-            elif self.spa_root_stack:
+                if t not in _HTML_VOID_TAGS:
+                    self.spa_root_stack.append((elem_id, 1))
+            elif self.spa_root_stack and t not in _HTML_VOID_TAGS:
                 rid, depth = self.spa_root_stack[-1]
                 self.spa_root_stack[-1] = (rid, depth + 1)
 
@@ -296,12 +362,13 @@ class _HtmlGeoInspector(HTMLParser):
                         "href": attr_map.get("href", "").strip(),
                         "start_byte": start_byte,
                         "end_byte": end_byte,
+                        "in_head": self.in_head,
                     }
                 )
         elif t == "meta":
             name = attr_map.get("name", "").strip().lower()
             content = attr_map.get("content", "").strip()
-            if (name == "robots" or name.endswith("bot")) and _NOINDEX_RE.search(content):
+            if (name == "robots" or "bot" in name) and _NOINDEX_RE.search(content):
                 self.noindex_metas.append({"name": name, "content": content})
         elif t == "a" and self.skip_depth == 0:
             href = attr_map.get("href", "").strip()
@@ -326,6 +393,11 @@ class _HtmlGeoInspector(HTMLParser):
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         t = tag.lower()
         attr_map = {k.lower(): (v if v is not None else "") for k, v in attrs}
+        if self.in_body:
+            elem_id = attr_map.get("id", "").strip()
+            if elem_id in _SPA_ROOT_IDS:
+                self.spa_root_ids_seen.append(elem_id)
+                self.spa_root_text_chunks.setdefault(elem_id, [])
         if t == "link":
             rel_tokens = {tok.lower() for tok in attr_map.get("rel", "").split()}
             if "canonical" in rel_tokens:
@@ -337,17 +409,20 @@ class _HtmlGeoInspector(HTMLParser):
                         "href": attr_map.get("href", "").strip(),
                         "start_byte": start_byte,
                         "end_byte": end_byte,
+                        "in_head": self.in_head,
                     }
                 )
         elif t == "meta":
             name = attr_map.get("name", "").strip().lower()
             content = attr_map.get("content", "").strip()
-            if (name == "robots" or name.endswith("bot")) and _NOINDEX_RE.search(content):
+            if (name == "robots" or "bot" in name) and _NOINDEX_RE.search(content):
                 self.noindex_metas.append({"name": name, "content": content})
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
-        if t == "body":
+        if t == "head":
+            self.in_head = False
+        elif t == "body":
             self.in_body = False
         elif t in _SKIP_TEXT_TAGS and self.skip_depth > 0:
             self.skip_depth -= 1
@@ -474,10 +549,20 @@ def _resolve_same_site_url(
 
 
 def _is_html_shell(raw_bytes: bytes) -> bool:
-    sample = raw_bytes[:512].decode("utf-8", errors="ignore")
+    """Detect full HTML documents, comment-prefixed HTML, or soft-200 HTML fragments."""
+    sample = raw_bytes[:4096].decode("utf-8", errors="ignore")
     if sample.startswith("\ufeff"):
         sample = sample[1:]
-    return _HTML_SHELL_PREFIX_RE.match(sample) is not None
+    s = sample.lstrip()
+    xml_decl = _XML_DECL_PREFIX_RE.match(s)
+    if xml_decl is not None:
+        s = s[xml_decl.end() :].lstrip()
+    while s.startswith("<!--"):
+        end = s.find("-->", 4)
+        if end == -1:
+            return True
+        s = s[end + 3 :].lstrip()
+    return _HTML_FRAGMENT_PREFIX_RE.match(s) is not None
 
 
 def _check_robots(dist_dir: Path, expected_site_url: str) -> CheckResult:
@@ -495,7 +580,17 @@ def _check_robots(dist_dir: Path, expected_site_url: str) -> CheckResult:
             ["robots.txt contains an HTML document instead of plain text"],
         )
 
-    parsed = parse_robots_txt(raw_bytes.decode("utf-8"))
+    try:
+        robots_text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return CheckResult(
+            "1_robots_txt",
+            "robots.txt RFC 9309 allow",
+            False,
+            [f"robots.txt invalid UTF-8: {exc}"],
+        )
+
+    parsed = parse_robots_txt(robots_text)
     base_path = urlsplit(expected_site_url.rstrip("/") + "/").path
     test_paths = [
         "/",
@@ -503,6 +598,7 @@ def _check_robots(dist_dir: Path, expected_site_url: str) -> CheckResult:
         f"{base_path}data/bitcoin-historic-txs.html",
         f"{base_path}data/bitcoin-historic-txs.json",
         f"{base_path}data/bitcoin-historic-txs.csv",
+        f"{base_path}data/datapackage.json",
         f"{base_path}llms.txt",
     ]
 
@@ -693,11 +789,18 @@ def _check_canonicals(
         entry = found[0]
         href = entry["href"]
         end_byte = entry["end_byte"]
+        in_head = bool(entry.get("in_head", False))
         records[rel_str] = {
             "href": href,
             "expected": expected_href,
             "end_byte": end_byte,
+            "in_head": in_head,
         }
+
+        if not in_head:
+            errors.append(
+                f"{rel_str}: <link rel=\"canonical\"> must appear inside <head>...</head>"
+            )
 
         if end_byte > CANONICAL_MAX_BYTE_OFFSET:
             errors.append(
@@ -881,6 +984,7 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
     errors: list[str] = []
     json_checked: list[str] = []
     csv_checked: list[str] = []
+    csv_parsed_by_path: dict[Path, tuple[list[str], int]] = {}
 
     for fpath in sorted(dist_dir.rglob("*")):
         if not fpath.is_file():
@@ -909,16 +1013,21 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                 errors.append(f"{rel}: JSON payload is empty")
             json_checked.append(rel)
         elif suffix == ".csv":
-            if not raw_bytes.endswith(b"\r\n"):
+            first_nl = raw_bytes.find(b"\n")
+            if not raw_bytes.endswith(b"\r\n") or (
+                first_nl != -1 and (first_nl == 0 or raw_bytes[first_nl - 1 : first_nl] != b"\r")
+            ):
                 errors.append(f"{rel}: CSV does not use RFC 4180 CRLF line endings")
             rows = list(csv.reader(io.StringIO(text, newline="")))
             if len(rows) < 2 or not rows[0]:
                 errors.append(f"{rel}: CSV must have a header row and >= 1 data row")
             else:
-                width = len(rows[0])
+                header = rows[0]
+                width = len(header)
                 for idx, row in enumerate(rows[1:], start=2):
                     if len(row) != width:
                         errors.append(f"{rel}: CSV row {idx} has {len(row)} cols, expected {width}")
+                csv_parsed_by_path[fpath.resolve()] = (header, len(rows) - 1)
             csv_checked.append(rel)
 
     dp_path = dist_dir / "data" / "datapackage.json"
@@ -971,6 +1080,43 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                         errors.append(
                             f"data/datapackage.json resource {rname!r}: hash={res.get('hash')} != sha256:{disk_sha}"
                         )
+                    is_csv_res = (
+                        target.suffix.lower() == ".csv"
+                        or str(res.get("format", "")).lower() == "csv"
+                        or res.get("profile") == "tabular-data-resource"
+                    )
+                    if is_csv_res:
+                        schema = res.get("schema")
+                        fields = schema.get("fields") if isinstance(schema, dict) else None
+                        if not isinstance(fields, list) or not fields or not all(
+                            isinstance(f, dict) and isinstance(f.get("name"), str) and f["name"]
+                            for f in fields
+                        ):
+                            errors.append(
+                                f"data/datapackage.json resource {rname!r}: CSV resource missing valid schema.fields"
+                            )
+                        else:
+                            expected_headers = [f["name"] for f in fields]
+                            parsed_csv = csv_parsed_by_path.get(target.resolve())
+                            if parsed_csv is not None:
+                                actual_headers, actual_row_count = parsed_csv
+                                if actual_headers != expected_headers:
+                                    errors.append(
+                                        f"data/datapackage.json resource {rname!r}: CSV header mismatch "
+                                        f"(csv={actual_headers!r} != datapackage schema={expected_headers!r})"
+                                    )
+                                if (
+                                    "row_count" in res
+                                    and (
+                                        isinstance(res["row_count"], bool)
+                                        or not isinstance(res["row_count"], int)
+                                        or res["row_count"] != actual_row_count
+                                    )
+                                ):
+                                    errors.append(
+                                        f"data/datapackage.json resource {rname!r}: row_count={res['row_count']!r} "
+                                        f"!= CSV data rows {actual_row_count}"
+                                    )
                     dp_resources_verified += 1
 
     return CheckResult(
@@ -1024,8 +1170,9 @@ def _check_sitemap_and_html_links(
 
     sitemap_locs: list[str] = []
     seen_locs: set[str] = set()
-    for loc_el in root.findall(f"{{{sm_ns}}}url/{{{sm_ns}}}loc"):
-        loc = (loc_el.text or "").strip()
+    for url_el in root.findall(f"{{{sm_ns}}}url"):
+        loc_el = url_el.find(f"{{{sm_ns}}}loc")
+        loc = (loc_el.text or "").strip() if loc_el is not None else ""
         if not loc:
             errors.append("sitemap.xml contains empty <loc>")
             continue
@@ -1055,7 +1202,11 @@ def _check_sitemap_and_html_links(
                 )
         else:
             req_path = parsed.path or "/"
-            if not (req_path.endswith("/") or req_path.lower().endswith(".html")):
+            if parsed.query or parsed.fragment:
+                errors.append(
+                    f"sitemap.xml <loc> {loc!r} contains non-canonical query or fragment"
+                )
+            elif not (req_path.endswith("/") or req_path.lower().endswith(".html")):
                 errors.append(
                     f"sitemap.xml <loc> {loc!r} is not an HTML route (must end with '/' or '.html')"
                 )

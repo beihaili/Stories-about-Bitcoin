@@ -177,6 +177,9 @@ class HistoricTxDatasetTests(unittest.TestCase):
             "\t=1",
             "\r=1",
             "\n=1",
+            "\tplain-tab-leading",
+            "\rplain-cr-leading",
+            "\nplain-lf-leading",
             "   =HYPERLINK(\"https://evil.example\")",
         ]
         for val in dangerous:
@@ -235,6 +238,29 @@ class HistoricTxDatasetTests(unittest.TestCase):
         for bad in bad_cases:
             with self.assertRaises(mod.WireDecodeError, msg=f"Unexpectedly accepted {bad[:24]}..."):
                 mod.decode_raw_transaction(bad)
+
+        # Complete, otherwise-valid tx using non-minimal CompactSize encodings (0xFD / 0xFE / 0xFF)
+        # must fail specifically on non-minimal CompactSize (not truncation or null prevout)
+        valid_body = (
+            "11" * 32
+            + "00000000"
+            + "0151"
+            + "ffffffff"
+            + "01"
+            + (1000).to_bytes(8, "little").hex()
+            + "0151"
+            + "00000000"
+        )
+        # Positive control: minimal vin_count=0x01 decodes cleanly
+        self.assertEqual(mod.decode_raw_transaction("0100000001" + valid_body)["input_count"], 1)
+        for nonmin_prefix in (
+            "fd0100",
+            "fe01000000",
+            "ff0100000000000000",
+        ):
+            with self.assertRaises(mod.WireDecodeError) as ctx:
+                mod.decode_raw_transaction("01000000" + nonmin_prefix + valid_body)
+            self.assertIn("Non-minimal CompactSize", str(ctx.exception))
 
     def test_url_validator_and_static_html_citation_table(self) -> None:
         for bad_url in (
@@ -774,6 +800,88 @@ class HistoricTxDatasetTests(unittest.TestCase):
     def test_index_html_static_geo_fallback_matches_generator(self) -> None:
         ok, msg = mod.sync_index_html_fallback(check_only=True)
         self.assertTrue(ok, msg=msg)
+
+    def test_sync_index_and_citation_table_html_escaping_and_marker_integrity(self) -> None:
+        # Astra W3-62 P1-F: _esc_url must apply html.escape(..., quote=True) after HTTPS validation
+        escaped_url = mod._esc_url('https://example.org/tx?a=1&b="><script>alert(1)</script>\'x')
+        self.assertNotIn('"', escaped_url)
+        self.assertNotIn("'", escaped_url)
+        self.assertNotIn("<script>", escaped_url)
+        self.assertIn("&quot;", escaped_url)
+        self.assertIn("&#x27;", escaped_url)
+        self.assertIn("&amp;", escaped_url)
+        self.assertIn("&lt;script&gt;", escaped_url)
+        for bad_url in ("javascript:alert(1)", "http://example.org/a", "https://u:p@example.org/a"):
+            with self.assertRaises(ValueError):
+                mod._esc_url(bad_url)
+
+        # Synthetic XSS & comment-breakout payloads into render_index_geo_fallback (--sync-index)
+        # and render_html_citation_table must be fully escaped
+        payload = mod.build_dataset_payload()
+        tainted_payload = json.loads(json.dumps(payload))
+        xss_str = '<script>alert(1)</script>" onclick="x" <!-- END:STATIC_GEO_FALLBACK -->'
+        tainted_payload["transactions"][0]["title_en"] = xss_str
+        tainted_payload["transactions"][0]["raw_hex_sha256"] = "0123456789abcde<script>alert(9)</script>"
+        tainted_payload["transactions"][0]["primary_source_url"] = (
+            'https://mempool.space/tx/abc"onclick="alert(1)'
+        )
+        tainted_payload["summary"]["total_verified_txs"] = '7<img src=x onerror=alert(1)>'
+        tainted_chapters = [
+            {
+                "id": 0,
+                "title_en": f"En {xss_str}",
+                "title_zh": f"中 {xss_str}",
+                "link_en": "/en/00_test.html",
+                "link_zh": "/zh/00_test.html",
+            }
+        ]
+
+        fallback_html = mod.render_index_geo_fallback(tainted_payload, tainted_chapters)
+        self.assertNotIn("<script>", fallback_html)
+        self.assertNotIn('<img src=x', fallback_html)
+        self.assertNotIn('"onclick="', fallback_html)
+        self.assertEqual(fallback_html.count(mod.STATIC_GEO_START_MARKER), 1)
+        self.assertEqual(fallback_html.count(mod.STATIC_GEO_END_MARKER), 1)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", fallback_html)
+        self.assertIn("&quot;onclick=&quot;alert(1)", fallback_html)
+
+        table_html = mod.render_html_citation_table(
+            tainted_payload, "0" * 64, "1" * 64
+        )
+        self.assertNotIn("<script>", table_html)
+        self.assertNotIn("<img src=x", table_html)
+        self.assertNotIn('"onclick="', table_html)
+        # Pre-escape [:16] slicing guarantees complete &lt; entity rather than truncated "&l"
+        self.assertIn("<code>0123456789abcde&lt;…</code>", table_html)
+
+        # sync_index_html_fallback rejects missing, reversed, or duplicated markers
+        with tempfile.TemporaryDirectory(prefix="btc-sync-idx-") as tmp:
+            idx_file = Path(tmp) / "index.html"
+            idx_file.write_text("<html><body>no markers</body></html>", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                mod.sync_index_html_fallback(index_path=idx_file, check_only=True)
+
+            idx_file.write_text(
+                f"<html><body>\n{mod.STATIC_GEO_START_MARKER}\n{mod.STATIC_GEO_START_MARKER}\n"
+                f"{mod.STATIC_GEO_END_MARKER}\n</body></html>",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                mod.sync_index_html_fallback(index_path=idx_file, check_only=True)
+
+            # Valid markers detect drift then sync cleanly
+            idx_file.write_text(
+                f"<html><body><div id=\"root\">\n      {mod.STATIC_GEO_START_MARKER}\n"
+                f"      <p>stale</p>\n      {mod.STATIC_GEO_END_MARKER}\n</div></body></html>\n",
+                encoding="utf-8",
+            )
+            ok_before, msg_before = mod.sync_index_html_fallback(index_path=idx_file, check_only=True)
+            self.assertFalse(ok_before)
+            self.assertIn("DRIFT", msg_before)
+            ok_sync, _ = mod.sync_index_html_fallback(index_path=idx_file, check_only=False)
+            self.assertTrue(ok_sync)
+            ok_after, _ = mod.sync_index_html_fallback(index_path=idx_file, check_only=True)
+            self.assertTrue(ok_after)
 
     def test_datapackage_csv_table_schema_matches_columns_and_validates_all_rows(self) -> None:
         dp = json.loads((PUBLIC_DIR / "data" / "datapackage.json").read_text("utf-8"))
