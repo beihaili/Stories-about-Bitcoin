@@ -6,7 +6,7 @@ Checked date (UTC): 2026-12-26. Dataset license: [CC BY 4.0](https://creativecom
 
 ## Primary-Source Datasets
 
-- [Verified Historic Bitcoin Transactions (JSON)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json): 7 rows, 15200 bytes, SHA-256 `a9cfc8246eacd9101fc25a64af99b0e634dc7f54f808f3122f5019a9637d2f5b`
+- [Verified Historic Bitcoin Transactions (JSON)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json): 7 rows, 15747 bytes, SHA-256 `9d4fa1b77bbeeaf191286fdbefd33550ac0111f1aa34e4945efe3ab36f054374`
 - [Verified Historic Bitcoin Transactions (CSV, RFC 4180)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv): 7 rows, 7646 bytes, SHA-256 `fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa`
 - [Static Zero-JS HTML Citation Table](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html): Full HTML table readable with JavaScript disabled, with checksums and methodology
 - [Interactive Byte Decoder Lab](https://beihaili.github.io/Stories-about-Bitcoin/#artifact-lab): Browser-side SHA-256d verifier and byte-range inspector for all 7 canonical artifacts
@@ -14,9 +14,9 @@ Checked date (UTC): 2026-12-26. Dataset license: [CC BY 4.0](https://creativecom
 ## Methodology & Scope
 
 - Source fixture: `new-website/src/data/canonicalArtifacts.js` (untruncated raw Bitcoin wire hex)
-- Generator/verifier: `scripts/export_historic_txs.py --check` (Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js using pure-Python scripts/export_historic_txs.py and cross-checked against the browser/Node decoder in new-website/src/utils/txByteDecoder.js. BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4).)
+- Generator/verifier: `scripts/export_historic_txs.py --check` (Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js. Pure-Python wire parsing and byte-for-byte output verification run in scripts/export_historic_txs.py --check; independent JS/Node cross-verification against new-website/src/utils/txByteDecoder.js and node:crypto runs separately in new-website/src/data/__tests__/historicTxDataset.test.js (Vitest). BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4). Wire bounds enforce single-tx MAX_MONEY (0..21,000,000 BTC per output and per-tx output sum), BIP-141 coinbase 32-byte witness reserved value, and BIP-34 coinbase height push when block_height >= 227836 is supplied; without full-block UTXO inputs, standalone wire parsing cannot prove fee totals or chain-level money supply.)
 - Timestamp precision: Raw Bitcoin wire transactions do not contain block-header timestamps. date_utc holds the canonical UTC calendar date (YYYY-MM-DD) from the source fixture, and checked_date_utc (2026-12-26) records when the dataset was cryptographically verified. Exact second-precision block timestamps are available via each row's primary_source_url.
-- Exclusions: This dataset excludes fiat price conversions, miner fee calculations (previous output values are not fetched from UTXO state), and any claims regarding Satoshi Nakamoto's identity.
+- Exclusions: This dataset excludes fiat price conversions, miner fee calculations and chain-level money-supply / non-inflation proofs (previous UTXO input values and full-block fee totals are not fetched), and any claims regarding Satoshi Nakamoto's identity.
 
 ## Verified Mainnet Transactions
 

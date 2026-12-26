@@ -308,6 +308,240 @@ class HistoricTxDatasetTests(unittest.TestCase):
             for pat in forbidden_patterns:
                 self.assertIsNone(pat.search(text), msg=f"Forbidden pattern {pat.pattern} in {rel}")
 
+    @staticmethod
+    def _build_coinbase_tx(
+        script_sig: bytes = b"\xff\xff",
+        output_sats: int = 0,
+        witness_items: list[bytes] | None = None,
+    ) -> str:
+        def _cs(n: int) -> bytes:
+            return bytes([n]) if n < 0xFD else b"\xfd" + n.to_bytes(2, "little")
+
+        parts = [b"\x01\x00\x00\x00"]
+        if witness_items is not None:
+            parts.append(b"\x00\x01")
+        parts.extend(
+            [
+                b"\x01",
+                b"\x00" * 32,
+                b"\xff\xff\xff\xff",
+                _cs(len(script_sig)),
+                script_sig,
+                b"\xff\xff\xff\xff",
+                b"\x01",
+                output_sats.to_bytes(8, "little"),
+                b"\x00",
+            ]
+        )
+        if witness_items is not None:
+            parts.append(_cs(len(witness_items)))
+            for item in witness_items:
+                parts.append(_cs(len(item)))
+                parts.append(item)
+        parts.append(b"\x00\x00\x00\x00")
+        return b"".join(parts).hex()
+
+    def test_bip141_segwit_coinbase_rejects_invalid_witness_stack(self) -> None:
+        self.assertTrue(issubclass(mod.WireDecodeError, ValueError))
+
+        # Corrected Astra W3-28 B1 PoC (Astra snippet duplicated script_len=02+0000 before ffff):
+        # SegWit coinbase with a single 1-byte witness reserved value
+        astra_b1_poc_fixed = (
+            b"\x01\x00\x00\x00"
+            b"\x00\x01"
+            b"\x01"
+            + b"\x00" * 32
+            + b"\xff\xff\xff\xff"
+            + b"\x02"
+            + b"\xff\xff"
+            + b"\xff\xff\xff\xff"
+            + b"\x01"
+            + (0).to_bytes(8, "little")
+            + b"\x00"
+            + b"\x01\x01\x00"
+            + b"\x00\x00\x00\x00"
+        )
+        with self.assertRaises(mod.WireDecodeError) as ctx:
+            mod.decode_raw_transaction(astra_b1_poc_fixed.hex())
+        self.assertIn("BIP-141", str(ctx.exception))
+
+        invalid_witness_stacks = [
+            [],
+            [b""],
+            [b"\x00"],
+            [b"\x00" * 31],
+            [b"\x00" * 33],
+            [b"\x00" * 32, b"\x00" * 32],
+        ]
+        for stack in invalid_witness_stacks:
+            raw_hex = self._build_coinbase_tx(witness_items=stack)
+            with self.assertRaises(
+                mod.WireDecodeError, msg=f"Accepted invalid witness stack {stack!r}"
+            ) as ctx:
+                mod.decode_raw_transaction(raw_hex)
+            self.assertIn("BIP-141", str(ctx.exception))
+
+        valid_raw_hex = self._build_coinbase_tx(witness_items=[b"\x00" * 32])
+        decoded = mod.decode_raw_transaction(valid_raw_hex)
+        self.assertTrue(decoded["is_coinbase"])
+        self.assertTrue(decoded["is_segwit"])
+
+    def test_block_subsidy_schedule_and_max_money_bounds(self) -> None:
+        cases = [
+            (0, 5_000_000_000),
+            (209_999, 5_000_000_000),
+            (210_000, 2_500_000_000),
+            (420_000, 1_250_000_000),
+            (630_000, 625_000_000),
+            (840_000, 312_500_000),
+            (33 * 210_000, 0),
+            (64 * 210_000, 0),
+        ]
+        for height, expected_subsidy in cases:
+            self.assertEqual(mod.block_subsidy_sats(height), expected_subsidy)
+
+        for bad_height in (-1, True, False, "840000"):
+            with self.assertRaises(ValueError):
+                mod.block_subsidy_sats(bad_height)  # type: ignore[arg-type]
+
+        # Exact Astra W3-28 B2 PoC: 21M BTC coinbase output
+        astra_b2_poc = (
+            b"\x01\x00\x00\x00"
+            b"\x01"
+            + b"\x00" * 32
+            + b"\xff\xff\xff\xff"
+            + b"\x02\x00\x00"
+            + b"\x00\x00"
+            + b"\xff\xff\xff\xff"
+            + b"\x01"
+            + (2_100_000_000_000_000).to_bytes(8, "little")
+            + b"\x00"
+            + b"\x00\x00\x00\x00"
+        )
+        # Note: same duplicated script_len typo in Astra B2 snippet too; build canonical 21M BTC coinbase
+        astra_b2_poc_fixed = self._build_coinbase_tx(
+            script_sig=b"\x00\x00",
+            output_sats=2_100_000_000_000_000,
+        )
+        with self.assertRaises(mod.WireDecodeError):
+            mod.decode_raw_transaction(astra_b2_poc.hex())
+
+        standalone = mod.decode_raw_transaction(astra_b2_poc_fixed)
+        self.assertTrue(standalone["is_coinbase"])
+        self.assertEqual(standalone["total_output_sats"], mod.MAX_MONEY_SATS)
+        self.assertNotIn("block_subsidy_sats", standalone)
+
+        at_genesis_height = mod.decode_raw_transaction(astra_b2_poc_fixed, block_height=0)
+        self.assertEqual(at_genesis_height["block_subsidy_sats"], 5_000_000_000)
+
+        # Post-BIP-34 height rejects 21M BTC coinbase because scriptSig lacks height 840000 push
+        with self.assertRaises(mod.WireDecodeError) as ctx:
+            mod.decode_raw_transaction(astra_b2_poc_fixed, block_height=840_000)
+        self.assertIn("BIP-34", str(ctx.exception))
+
+        over_cap = self._build_coinbase_tx(output_sats=mod.MAX_MONEY_SATS + 1)
+        with self.assertRaises(mod.WireDecodeError) as ctx:
+            mod.decode_raw_transaction(over_cap)
+        self.assertIn("consensus range", str(ctx.exception))
+
+        two_out_over_cap = (
+            b"\x01\x00\x00\x00"
+            b"\x01"
+            + b"\x00" * 32
+            + b"\xff\xff\xff\xff"
+            + b"\x02\x00\x00"
+            + b"\xff\xff\xff\xff"
+            + b"\x02"
+            + mod.MAX_MONEY_SATS.to_bytes(8, "little")
+            + b"\x00"
+            + (1).to_bytes(8, "little")
+            + b"\x00"
+            + b"\x00\x00\x00\x00"
+        )
+        with self.assertRaises(mod.WireDecodeError) as ctx:
+            mod.decode_raw_transaction(two_out_over_cap.hex())
+        self.assertIn("MAX_MONEY", str(ctx.exception))
+
+        for bad_height in (-1, True, False, "0"):
+            with self.assertRaises(ValueError):
+                mod.decode_raw_transaction(astra_b2_poc_fixed, block_height=bad_height)  # type: ignore[arg-type]
+
+    def test_coinbase_below_and_above_subsidy_not_falsely_rejected(self) -> None:
+        # Block 124,724 burned 1 satoshi of the 50 BTC subsidy (valid mainnet block)
+        burned = self._build_coinbase_tx(script_sig=b"\x04\x00\x00\x00", output_sats=4_999_999_999)
+        decoded_burned = mod.decode_raw_transaction(burned, block_height=124_724)
+        self.assertEqual(decoded_burned["total_output_sats"], 4_999_999_999)
+        self.assertEqual(decoded_burned["block_subsidy_sats"], 5_000_000_000)
+
+        # Block 840,000 included ~37.625 BTC in tx fees above the 3.125 BTC subsidy
+        with_fees = self._build_coinbase_tx(
+            script_sig=b"\x03\x40\xd1\x0c",
+            output_sats=4_075_000_000,
+        )
+        decoded_fees = mod.decode_raw_transaction(with_fees, block_height=840_000)
+        self.assertEqual(decoded_fees["total_output_sats"], 4_075_000_000)
+        self.assertEqual(decoded_fees["block_subsidy_sats"], 312_500_000)
+
+    def test_bip34_coinbase_height_push_validation(self) -> None:
+        # Genesis fixture passes with block_height=0
+        genesis = mod.parse_canonical_artifacts_js()[0]
+        decoded_genesis = mod.decode_raw_transaction(
+            genesis["rawHex"], block_height=genesis["blockHeight"]
+        )
+        self.assertTrue(decoded_genesis["is_coinbase"])
+        self.assertEqual(decoded_genesis["block_subsidy_sats"], 5_000_000_000)
+
+        # Height 227,835 (pre-BIP-34) does not require height push
+        pre_bip34 = self._build_coinbase_tx(script_sig=b"\x00\x00", output_sats=2_500_000_000)
+        decoded_pre = mod.decode_raw_transaction(pre_bip34, block_height=227_835)
+        self.assertEqual(decoded_pre["block_subsidy_sats"], 2_500_000_000)
+
+        # Height 227,836 (BIP-34 active) requires minimal CScriptNum push 03 fc 79 03
+        good_227836 = self._build_coinbase_tx(script_sig=b"\x03\xfc\x79\x03", output_sats=2_500_000_000)
+        self.assertEqual(
+            mod.decode_raw_transaction(good_227836, block_height=227_836)["block_subsidy_sats"],
+            2_500_000_000,
+        )
+        for bad_script in (b"\x00\x00", b"\x03\xfb\x79\x03", b"\x04\xfc\x79\x03\x00"):
+            bad_tx = self._build_coinbase_tx(script_sig=bad_script, output_sats=2_500_000_000)
+            with self.assertRaises(
+                mod.WireDecodeError, msg=f"Accepted bad BIP-34 script {bad_script.hex()}"
+            ) as ctx:
+                mod.decode_raw_transaction(bad_tx, block_height=227_836)
+            self.assertIn("BIP-34", str(ctx.exception))
+
+        # Height 8,388,608 (0x800000) requires signed CScriptNum pad byte: 04 00 00 80 00
+        good_sign_pad = self._build_coinbase_tx(script_sig=b"\x04\x00\x00\x80\x00", output_sats=0)
+        mod.decode_raw_transaction(good_sign_pad, block_height=8_388_608)
+        bad_unpadded = self._build_coinbase_tx(script_sig=b"\x03\x00\x00\x80", output_sats=0)
+        with self.assertRaises(mod.WireDecodeError) as ctx:
+            mod.decode_raw_transaction(bad_unpadded, block_height=8_388_608)
+        self.assertIn("BIP-34", str(ctx.exception))
+
+    def test_verification_method_provenance_is_honest(self) -> None:
+        method = mod.VERIFICATION_METHOD
+        self.assertNotIn("and cross-checked against the browser/Node decoder", method)
+        self.assertIn("scripts/export_historic_txs.py --check", method)
+        self.assertIn("new-website/src/data/__tests__/historicTxDataset.test.js", method)
+        self.assertIn("new-website/src/utils/txByteDecoder.js", method)
+        self.assertIn("MAX_MONEY", method)
+        self.assertIn("BIP-141", method)
+        self.assertIn("BIP-34", method)
+        self.assertIn("227836", method)
+        self.assertIn("chain-level money supply", method)
+
+        payload = json.loads((PUBLIC_DIR / "data" / "bitcoin-historic-txs.json").read_text("utf-8"))
+        self.assertEqual(payload["verification_method"], method)
+        self.assertIn("chain-level", payload["exclusions_note"])
+        self.assertNotIn(
+            "and cross-checked against the browser/Node decoder",
+            (PUBLIC_DIR / "data" / "bitcoin-historic-txs.html").read_text("utf-8"),
+        )
+        self.assertNotIn(
+            "and cross-checked against the browser/Node decoder",
+            (PUBLIC_DIR / "llms.txt").read_text("utf-8"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

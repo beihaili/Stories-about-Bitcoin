@@ -61,6 +61,7 @@ BOOK_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 CODE_LICENSE_NAME = "MIT"
 
 MAX_MONEY_SATS = 2_100_000_000_000_000
+BIP34_ACTIVATION_HEIGHT = 227_836
 MAX_IO_COUNT = 50_000
 MAX_WITNESS_ITEMS = 10_000
 ZERO_HASH_32 = b"\x00" * 32
@@ -119,11 +120,17 @@ VERIFICATION_METHOD = (
     "Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, "
     "vsize_vb, input_count, output_count, total_output_sats, locktime, version, "
     "is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from "
-    "the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js "
-    "using pure-Python scripts/export_historic_txs.py and cross-checked against the "
-    "browser/Node decoder in new-website/src/utils/txByteDecoder.js. "
+    "the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js. "
+    "Pure-Python wire parsing and byte-for-byte output verification run in "
+    "scripts/export_historic_txs.py --check; independent JS/Node cross-verification "
+    "against new-website/src/utils/txByteDecoder.js and node:crypto runs separately "
+    "in new-website/src/data/__tests__/historicTxDataset.test.js (Vitest). "
     "BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; "
-    "vsize_vb = ceil(weight_wu / 4)."
+    "vsize_vb = ceil(weight_wu / 4). "
+    "Wire bounds enforce single-tx MAX_MONEY (0..21,000,000 BTC per output and per-tx "
+    "output sum), BIP-141 coinbase 32-byte witness reserved value, and BIP-34 coinbase "
+    "height push when block_height >= 227836 is supplied; without full-block UTXO inputs, "
+    "standalone wire parsing cannot prove fee totals or chain-level money supply."
 )
 
 TIMESTAMP_NOTE = (
@@ -135,9 +142,10 @@ TIMESTAMP_NOTE = (
 )
 
 EXCLUSIONS_NOTE = (
-    "This dataset excludes fiat price conversions, miner fee calculations "
-    "(previous output values are not fetched from UTXO state), and any claims "
-    "regarding Satoshi Nakamoto's identity."
+    "This dataset excludes fiat price conversions, miner fee calculations and "
+    "chain-level money-supply / non-inflation proofs (previous UTXO input values and "
+    "full-block fee totals are not fetched), and any claims regarding Satoshi "
+    "Nakamoto's identity."
 )
 
 
@@ -187,12 +195,51 @@ def _read_compact_size(buf: bytes, pos: int, field_name: str) -> tuple[int, byte
     return val, buf[pos:nxt], nxt
 
 
-def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
-    """Independently parse raw Bitcoin wire transaction hex and compute SHA-256d TxID/wTxID."""
+def block_subsidy_sats(block_height: int) -> int:
+    """Return the Bitcoin consensus block subsidy in satoshis for block_height."""
+    if not isinstance(block_height, int) or isinstance(block_height, bool) or block_height < 0:
+        raise ValueError(f"Invalid block height: {block_height!r}")
+    halvings = block_height // 210_000
+    if halvings >= 64:
+        return 0
+    return 5_000_000_000 >> halvings
+
+
+def _encode_bip34_height_push(height: int) -> bytes:
+    """Encode a non-negative block height as a minimal BIP-34 CScriptNum push."""
+    if height == 0:
+        return b"\x00"
+    if 1 <= height <= 16:
+        return bytes([0x50 + height])
+    num = height
+    out = bytearray()
+    while num > 0:
+        out.append(num & 0xFF)
+        num >>= 8
+    if out[-1] & 0x80:
+        out.append(0x00)
+    return bytes([len(out)]) + bytes(out)
+
+
+def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dict[str, Any]:
+    """Parse raw Bitcoin wire transaction hex and compute SHA-256d TxID/wTxID.
+
+    Validates single-tx MAX_MONEY output bounds (0..21,000,000 BTC per output and
+    per-tx output sum), NOT chain-level money supply or input-minus-output fees
+    (UTXO inputs are absent from standalone wire hex). For SegWit coinbases,
+    enforces BIP-141's single 32-byte witness reserved value. When block_height
+    is supplied for a coinbase, attaches block_subsidy_sats (without falsely
+    rejecting burned subsidies or fee-bearing coinbases) and enforces the BIP-34
+    minimal height push in scriptSig for block_height >= 227836.
+    """
     if not isinstance(raw_hex, str) or not raw_hex:
         raise WireDecodeError("rawHex must be a non-empty string")
     if len(raw_hex) % 2 != 0 or _HEX_ASCII_RE.match(raw_hex) is None:
         raise WireDecodeError("rawHex must be even-length ASCII hexadecimal")
+    if block_height is not None and (
+        not isinstance(block_height, int) or isinstance(block_height, bool) or block_height < 0
+    ):
+        raise ValueError(f"Invalid block_height: {block_height!r}")
 
     raw = bytes.fromhex(raw_hex)
     pos = 0
@@ -216,6 +263,7 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
     non_wit_parts.append(vin_varint)
 
     is_coinbase = False
+    coinbase_script_sig: bytes | None = None
     for idx in range(vin_count):
         prev_txid, pos = _read_exact(raw, pos, 32)
         prev_vout_bytes, pos = _read_exact(raw, pos, 4)
@@ -231,10 +279,23 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
             if not (2 <= script_len <= 100):
                 raise WireDecodeError(f"Coinbase scriptSig length {script_len} outside 2..100 bytes")
             is_coinbase = True
+            coinbase_script_sig = script_sig
         elif prev_txid == ZERO_HASH_32:
             raise WireDecodeError(f"Zero prevout hash with non-coinbase vout {prev_vout}")
 
         non_wit_parts.extend((prev_txid, prev_vout_bytes, script_varint, script_sig, seq_bytes))
+
+    if (
+        is_coinbase
+        and block_height is not None
+        and block_height >= BIP34_ACTIVATION_HEIGHT
+    ):
+        expected_push = _encode_bip34_height_push(block_height)
+        if coinbase_script_sig is None or not coinbase_script_sig.startswith(expected_push):
+            raise WireDecodeError(
+                f"BIP-34 coinbase scriptSig missing minimal height push {expected_push.hex()} "
+                f"for block {block_height}"
+            )
 
     vout_count, vout_varint, pos = _read_compact_size(raw, pos, "vout_count")
     if vout_count == 0 or vout_count > MAX_IO_COUNT:
@@ -249,7 +310,9 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
             raise WireDecodeError(f"Output[{idx}] value out of consensus range: {value_sats}")
         total_output_sats += value_sats
         if total_output_sats > MAX_MONEY_SATS:
-            raise WireDecodeError(f"Total output satoshis exceeds 21M BTC cap: {total_output_sats}")
+            raise WireDecodeError(
+                f"Total output satoshis exceeds single-tx MAX_MONEY bound (21,000,000 BTC): {total_output_sats}"
+            )
         spk_len, spk_varint, pos = _read_compact_size(raw, pos, f"vout[{idx}].scriptPubKey_len")
         spk, pos = _read_exact(raw, pos, spk_len)
         non_wit_parts.extend((val_bytes, spk_varint, spk))
@@ -260,12 +323,20 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
             wit_count, _, pos = _read_compact_size(raw, pos, f"witness[{vin_idx}].count")
             if wit_count > MAX_WITNESS_ITEMS:
                 raise WireDecodeError(f"Excessive witness item count: {wit_count}")
+            if is_coinbase and wit_count != 1:
+                raise WireDecodeError(
+                    f"BIP-141 SegWit coinbase witness stack must contain exactly 1 item, got {wit_count}"
+                )
             if wit_count > 0:
                 any_witness_item = True
             for item_idx in range(wit_count):
                 item_len, _, pos = _read_compact_size(
                     raw, pos, f"witness[{vin_idx}][{item_idx}].len"
                 )
+                if is_coinbase and item_len != 32:
+                    raise WireDecodeError(
+                        f"BIP-141 SegWit coinbase witness reserved value must be 32 bytes, got {item_len}"
+                    )
                 _, pos = _read_exact(raw, pos, item_len)
         if not any_witness_item:
             raise WireDecodeError("SegWit marker/flag present but all input witness stacks are empty")
@@ -283,7 +354,7 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
     weight_wu = base_byte_size * 3 + raw_byte_size
     vsize_vb = (weight_wu + 3) // 4
 
-    return {
+    result: dict[str, Any] = {
         "version": version,
         "is_coinbase": is_coinbase,
         "is_segwit": is_segwit,
@@ -300,6 +371,9 @@ def decode_raw_transaction(raw_hex: str) -> dict[str, Any]:
         "total_output_btc": _format_sats_to_btc(total_output_sats),
         "locktime": locktime,
     }
+    if is_coinbase and block_height is not None:
+        result["block_subsidy_sats"] = block_subsidy_sats(block_height)
+    return result
 
 
 def validate_https_url(url: str) -> str:
@@ -395,7 +469,7 @@ def build_dataset_payload(
         if not isinstance(block_hash, str) or _HEX64_LOWER_RE.match(block_hash) is None:
             raise ValueError(f"Invalid blockHash for {art_id}: {block_hash!r}")
 
-        decoded = decode_raw_transaction(artifact["rawHex"])
+        decoded = decode_raw_transaction(artifact["rawHex"], block_height=block_height)
 
         # Cross-check independent wire parse & SHA-256d against curated fixture expectations
         checks = [

@@ -43,9 +43,9 @@
       <p>Static, zero-JavaScript citation table of <strong>7 cryptographically verified Bitcoin mainnet transactions</strong> (2009-01-03 to 2024-04-20), totaling <code>25,261</code> raw bytes, <code>137</code> inputs, <code>13</code> outputs, and <code>1011799170432</code> output satoshis (10117.99170432 BTC). Last verified (UTC): <code>2026-12-26</code>.</p>
       <section class="meta" aria-label="Methodology and downloads">
         <h2>Methodology, Scope &amp; Downloads</h2>
-        <p>Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js using pure-Python scripts/export_historic_txs.py and cross-checked against the browser/Node decoder in new-website/src/utils/txByteDecoder.js. BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4).</p>
+        <p>Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js. Pure-Python wire parsing and byte-for-byte output verification run in scripts/export_historic_txs.py --check; independent JS/Node cross-verification against new-website/src/utils/txByteDecoder.js and node:crypto runs separately in new-website/src/data/__tests__/historicTxDataset.test.js (Vitest). BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4). Wire bounds enforce single-tx MAX_MONEY (0..21,000,000 BTC per output and per-tx output sum), BIP-141 coinbase 32-byte witness reserved value, and BIP-34 coinbase height push when block_height &gt;= 227836 is supplied; without full-block UTXO inputs, standalone wire parsing cannot prove fee totals or chain-level money supply.</p>
         <p><strong>Timestamp note:</strong> Raw Bitcoin wire transactions do not contain block-header timestamps. date_utc holds the canonical UTC calendar date (YYYY-MM-DD) from the source fixture, and checked_date_utc (2026-12-26) records when the dataset was cryptographically verified. Exact second-precision block timestamps are available via each row&#x27;s primary_source_url.</p>
-        <p><strong>What this dataset is not:</strong> This dataset excludes fiat price conversions, miner fee calculations (previous output values are not fetched from UTXO state), and any claims regarding Satoshi Nakamoto&#x27;s identity.</p>
+        <p><strong>What this dataset is not:</strong> This dataset excludes fiat price conversions, miner fee calculations and chain-level money-supply / non-inflation proofs (previous UTXO input values and full-block fee totals are not fetched), and any claims regarding Satoshi Nakamoto&#x27;s identity.</p>
         <p><strong>License:</strong> Dataset <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (schema <code>1.0.0</code>); source fixture <code>new-website/src/data/canonicalArtifacts.js</code>.</p>
         <div class="links">
           <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json">Download JSON</a>
@@ -163,7 +163,7 @@
       </div>
       <h2>File Checksums (SHA-256)</h2>
       <ul>
-        <li><code>bitcoin-historic-txs.json</code>: <code>a9cfc8246eacd9101fc25a64af99b0e634dc7f54f808f3122f5019a9637d2f5b</code></li>
+        <li><code>bitcoin-historic-txs.json</code>: <code>9d4fa1b77bbeeaf191286fdbefd33550ac0111f1aa34e4945efe3ab36f054374</code></li>
         <li><code>bitcoin-historic-txs.csv</code>: <code>fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa</code></li>
       </ul>
       <footer>
