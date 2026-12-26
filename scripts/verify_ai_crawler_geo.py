@@ -81,7 +81,7 @@ _LATIN_WORD_RE = re.compile(r"[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*")
 _CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
 _NOINDEX_RE = re.compile(r"\bnoindex\b", re.IGNORECASE)
 _HTML_FRAGMENT_PREFIX_RE = re.compile(
-    r"^(?:<!doctype\s+html\b|<(?:html|head|body|title|meta|script|style|div|main|section|article|header|footer|center|h[1-6]|p|pre|noscript|link|table|form|iframe)\b)",
+    r"^(?:<!doctype\b|<!--|<(?:html|head|body|title|meta|script|style|div|main|section|article|header|footer|nav|center|h[1-6]|p|pre|noscript|link|table|form|iframe|a|span|ul|li|ol|svg)\b)",
     re.IGNORECASE,
 )
 _XML_DECL_PREFIX_RE = re.compile(r"^<\?xml\b[^?]*\?>\s*", re.IGNORECASE)
@@ -420,6 +420,8 @@ class _HtmlGeoInspector(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         t = tag.lower()
+        if t in _HTML_VOID_TAGS:
+            return
         if t == "head":
             self.in_head = False
         elif t == "body":
@@ -550,19 +552,24 @@ def _resolve_same_site_url(
 
 def _is_html_shell(raw_bytes: bytes) -> bool:
     """Detect full HTML documents, comment-prefixed HTML, or soft-200 HTML fragments."""
-    sample = raw_bytes[:4096].decode("utf-8", errors="ignore")
-    if sample.startswith("\ufeff"):
-        sample = sample[1:]
+    sample = raw_bytes.decode("utf-8", errors="ignore")
     s = sample.lstrip()
+    while s.startswith("\ufeff"):
+        s = s[1:].lstrip()
     xml_decl = _XML_DECL_PREFIX_RE.match(s)
     if xml_decl is not None:
         s = s[xml_decl.end() :].lstrip()
-    while s.startswith("<!--"):
-        end = s.find("-->", 4)
+    pos = 0
+    n = len(s)
+    while pos < n and s.startswith("<!--", pos):
+        end = s.find("-->", pos + 4)
         if end == -1:
             return True
-        s = s[end + 3 :].lstrip()
-    return _HTML_FRAGMENT_PREFIX_RE.match(s) is not None
+        pos = end + 3
+        while pos < n and s[pos].isspace():
+            pos += 1
+    tail = s[pos:] if pos else s
+    return _HTML_FRAGMENT_PREFIX_RE.match(tail) is not None
 
 
 def _check_robots(dist_dir: Path, expected_site_url: str) -> CheckResult:
@@ -980,11 +987,43 @@ def _check_llms_txt(
     )
 
 
+def _parse_and_validate_csv(
+    raw_bytes: bytes,
+    rel: str,
+    errors: list[str],
+) -> tuple[list[str], int] | None:
+    if _is_html_shell(raw_bytes):
+        errors.append(f"{rel}: contains HTML shell instead of .csv data")
+        return None
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        errors.append(f"{rel}: invalid UTF-8 ({exc})")
+        return None
+
+    stripped_crlf = raw_bytes.replace(b"\r\n", b"")
+    if not raw_bytes.endswith(b"\r\n") or b"\n" in stripped_crlf or b"\r" in stripped_crlf:
+        errors.append(f"{rel}: CSV does not use RFC 4180 CRLF line endings")
+
+    rows = list(csv.reader(io.StringIO(text, newline="")))
+    if len(rows) < 2 or not rows[0]:
+        errors.append(f"{rel}: CSV must have a header row and >= 1 data row")
+        return None
+
+    header = rows[0]
+    width = len(header)
+    for idx, row in enumerate(rows[1:], start=2):
+        if len(row) != width:
+            errors.append(f"{rel}: CSV row {idx} has {len(row)} cols, expected {width}")
+    return (header, len(rows) - 1)
+
+
 def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
     errors: list[str] = []
     json_checked: list[str] = []
     csv_checked: list[str] = []
     csv_parsed_by_path: dict[Path, tuple[list[str], int]] = {}
+    csv_attempted: set[Path] = set()
 
     for fpath in sorted(dist_dir.rglob("*")):
         if not fpath.is_file():
@@ -994,6 +1033,16 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
             continue
         rel = fpath.relative_to(dist_dir).as_posix()
         raw_bytes = fpath.read_bytes()
+
+        if suffix == ".csv":
+            resolved = fpath.resolve()
+            csv_attempted.add(resolved)
+            parsed_csv = _parse_and_validate_csv(raw_bytes, rel, errors)
+            if parsed_csv is not None:
+                csv_parsed_by_path[resolved] = parsed_csv
+            csv_checked.append(rel)
+            continue
+
         if _is_html_shell(raw_bytes):
             errors.append(f"{rel}: contains HTML shell instead of {suffix} data")
             continue
@@ -1003,32 +1052,14 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
             errors.append(f"{rel}: invalid UTF-8 ({exc})")
             continue
 
-        if suffix == ".json":
-            try:
-                parsed = json.loads(text)
-            except json.JSONDecodeError as exc:
-                errors.append(f"{rel}: invalid JSON ({exc})")
-                continue
-            if not isinstance(parsed, (dict, list)) or not parsed:
-                errors.append(f"{rel}: JSON payload is empty")
-            json_checked.append(rel)
-        elif suffix == ".csv":
-            first_nl = raw_bytes.find(b"\n")
-            if not raw_bytes.endswith(b"\r\n") or (
-                first_nl != -1 and (first_nl == 0 or raw_bytes[first_nl - 1 : first_nl] != b"\r")
-            ):
-                errors.append(f"{rel}: CSV does not use RFC 4180 CRLF line endings")
-            rows = list(csv.reader(io.StringIO(text, newline="")))
-            if len(rows) < 2 or not rows[0]:
-                errors.append(f"{rel}: CSV must have a header row and >= 1 data row")
-            else:
-                header = rows[0]
-                width = len(header)
-                for idx, row in enumerate(rows[1:], start=2):
-                    if len(row) != width:
-                        errors.append(f"{rel}: CSV row {idx} has {len(row)} cols, expected {width}")
-                csv_parsed_by_path[fpath.resolve()] = (header, len(rows) - 1)
-            csv_checked.append(rel)
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError as exc:
+            errors.append(f"{rel}: invalid JSON ({exc})")
+            continue
+        if not isinstance(parsed, (dict, list)) or not parsed:
+            errors.append(f"{rel}: JSON payload is empty")
+        json_checked.append(rel)
 
     dp_path = dist_dir / "data" / "datapackage.json"
     dp_resources_verified = 0
@@ -1063,7 +1094,13 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                             f"data/datapackage.json resource {rname!r}: redundant singular 'license' key; use 'licenses'"
                         )
                     rpath_str = res.get("path")
-                    if not isinstance(rpath_str, str) or not rpath_str or "/" in rpath_str or "\\" in rpath_str:
+                    if (
+                        not isinstance(rpath_str, str)
+                        or not rpath_str
+                        or rpath_str in (".", "..")
+                        or "/" in rpath_str
+                        or "\\" in rpath_str
+                    ):
                         errors.append(f"data/datapackage.json resource {rname!r}: unsafe/missing path {rpath_str!r}")
                         continue
                     target = dp_path.parent / rpath_str
@@ -1080,9 +1117,12 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                         errors.append(
                             f"data/datapackage.json resource {rname!r}: hash={res.get('hash')} != sha256:{disk_sha}"
                         )
+                    fmt = str(res.get("format", "")).strip().lower()
+                    mediatype = str(res.get("mediatype", "")).strip().lower()
                     is_csv_res = (
                         target.suffix.lower() == ".csv"
-                        or str(res.get("format", "")).lower() == "csv"
+                        or fmt == "csv"
+                        or mediatype == "text/csv"
                         or res.get("profile") == "tabular-data-resource"
                     )
                     if is_csv_res:
@@ -1097,7 +1137,16 @@ def _check_json_csv_and_datapackage(dist_dir: Path) -> CheckResult:
                             )
                         else:
                             expected_headers = [f["name"] for f in fields]
-                            parsed_csv = csv_parsed_by_path.get(target.resolve())
+                            resolved_target = target.resolve()
+                            if resolved_target not in csv_attempted:
+                                csv_attempted.add(resolved_target)
+                                rel_target = target.relative_to(dist_dir).as_posix()
+                                parsed_csv = _parse_and_validate_csv(disk_bytes, rel_target, errors)
+                                if parsed_csv is not None:
+                                    csv_parsed_by_path[resolved_target] = parsed_csv
+                                if rel_target not in csv_checked:
+                                    csv_checked.append(rel_target)
+                            parsed_csv = csv_parsed_by_path.get(resolved_target)
                             if parsed_csv is not None:
                                 actual_headers, actual_row_count = parsed_csv
                                 if actual_headers != expected_headers:

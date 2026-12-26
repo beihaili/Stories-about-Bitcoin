@@ -321,6 +321,42 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             self.assertEqual(r2_void.details["pages"]["index.html"]["spa_roots"]["root"], 0)
             self.assertIn("#root", "\n".join(r2_void.errors))
 
+            # Astra W3-74 #1: Malformed explicit closing tags for void elements (</img>, </br>, etc.)
+            # inside #root must NOT decrement spa_root_stack depth or hide subsequent content.
+            _create_valid_minimal_dist(dist)
+            (dist / "index.html").write_text(
+                "<!doctype html><html><head>"
+                '<link rel="canonical" href="https://example.org/" />'
+                "</head><body>"
+                '<div id="root"><img src="logo.png"></img><br></br>'
+                "<section><hr></hr><input></input>"
+                f"<p>{_make_filler_words(95)}</p></section>"
+                '<a href="https://example.org/data/bitcoin-historic-txs.html">T</a>'
+                "<table><thead><tr><th>ID</th><th>TxID</th><th>Sats</th></tr></thead>"
+                "<tbody><tr><td>tx1</td><td>abcd</td><td>5000000000</td></tr></tbody></table>"
+                "</div></body></html>",
+                encoding="utf-8",
+            )
+            r2_void_close = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["2_first_byte_html_and_tables"]
+            self.assertTrue(r2_void_close.passed, msg=f"Void closing tags broke #root tracking: {r2_void_close.errors}")
+            self.assertGreaterEqual(r2_void_close.details["pages"]["index.html"]["spa_roots"]["root"], 95)
+
+            # Negative control: empty #root with malformed </img></br> followed by outside <main> must still fail
+            _create_valid_minimal_dist(dist)
+            (dist / "index.html").write_text(
+                "<!doctype html><html><head>"
+                '<link rel="canonical" href="https://example.org/" />'
+                "</head><body>"
+                '<div id="root"><img src="logo.png"></img><br></br></div>'
+                f'<main><p>{_make_filler_words(95)}</p>'
+                '<a href="https://example.org/data/bitcoin-historic-txs.html">T</a></main>'
+                "</body></html>",
+                encoding="utf-8",
+            )
+            r2_void_empty = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["2_first_byte_html_and_tables"]
+            self.assertFalse(r2_void_empty.passed)
+            self.assertEqual(r2_void_empty.details["pages"]["index.html"]["spa_roots"]["root"], 0)
+
     def test_check3_detects_canonical_over_64kb_preview_host_github_io_and_collapsed_routes(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-canon-") as tmp:
             dist = Path(tmp)
@@ -519,6 +555,140 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             r6_lf = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
             self.assertFalse(r6_lf.passed)
             self.assertIn("CRLF", "\n".join(r6_lf.errors))
+
+            # 5. Astra W3-74 #3: Mid-file bare LF (even when BOTH first line and EOF end with CRLF)
+            _create_valid_minimal_dist(dist)
+            mid_lf_csv = b"id,sats\r\ntx1,5000000000\ntx2,6000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(mid_lf_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(mid_lf_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(mid_lf_csv).hexdigest()}"
+                    res["row_count"] = 2
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_mid_lf = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_mid_lf.passed)
+            self.assertIn("CRLF", "\n".join(r6_mid_lf.errors))
+
+            # Mid-file bare CR must also fail CRLF check
+            _create_valid_minimal_dist(dist)
+            mid_cr_csv = b"id,sats\r\ntx1,5000000000\rtx2,6000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(mid_cr_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(mid_cr_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(mid_cr_csv).hexdigest()}"
+                    res["row_count"] = 2
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_mid_cr = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_mid_cr.passed)
+            self.assertIn("CRLF", "\n".join(r6_mid_cr.errors))
+
+    def test_astra_w3_74_is_html_shell_no_4096_truncation_and_expanded_fragments(self) -> None:
+        # 4096+ byte whitespace and comment padding before HTML must still be detected as HTML shell
+        self.assertTrue(geo._is_html_shell(b" " * 4096 + b"<html><body>404</body></html>"))
+        self.assertTrue(geo._is_html_shell(b"\n\t " * 2048 + b"<!doctype html><html></html>"))
+        self.assertTrue(geo._is_html_shell(b"<!-- " + b"x" * 5000 + b" -->\n<a href=\"/\">home</a>"))
+        # Negative control: valid XML with >4096-byte comment must NOT false-trigger HTML shell
+        self.assertFalse(geo._is_html_shell(b'<?xml version="1.0"?>\n<!-- ' + b"x" * 5000 + b' -->\n<urlset></urlset>'))
+
+        for fragment in (
+            b'<a href="/">Home</a>',
+            b'<svg><circle r="5"/></svg>',
+            b"<span>404</span>",
+            b"<ul><li>Missing</li></ul>",
+            b"<li>Item</li>",
+            b"<ol><li>One</li></ol>",
+            b"<nav><a href='/'>Nav</a></nav>",
+            b"<!-- unclosed html comment",
+        ):
+            self.assertTrue(geo._is_html_shell(fragment), msg=f"Failed to detect HTML fragment: {fragment!r}")
+
+        for non_html in (
+            b'{"ok": true}\n',
+            b"id,sats\r\ntx1,5000000000\r\n",
+            b"# Heading\n\n- [Home](https://example.org/)\n",
+            b'<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>',
+        ):
+            self.assertFalse(geo._is_html_shell(non_html), msg=f"False positive HTML shell on: {non_html!r}")
+
+        # End-to-end Check 6 & Check 1 rejection on 4096-space padded HTML and <svg> fragment
+        with tempfile.TemporaryDirectory(prefix="geo-w374-shell-") as tmp:
+            dist = Path(tmp)
+            _create_valid_minimal_dist(dist)
+            padded_html = b" " * 4096 + b"<html><body>Soft 200</body></html>"
+            (dist / "data" / "bitcoin-historic-txs.json").write_bytes(padded_html)
+            svg_csv = b"<svg></svg>\r\nnot-csv\r\n"
+            (dist / "data" / "bitcoin-historic-txs.csv").write_bytes(svg_csv)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["path"] == "bitcoin-historic-txs.json":
+                    res["bytes"] = len(padded_html)
+                    res["hash"] = f"sha256:{hashlib.sha256(padded_html).hexdigest()}"
+                elif res["path"] == "bitcoin-historic-txs.csv":
+                    res["bytes"] = len(svg_csv)
+                    res["hash"] = f"sha256:{hashlib.sha256(svg_csv).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6 = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6.passed)
+            joined = "\n".join(r6.errors)
+            self.assertIn("bitcoin-historic-txs.json: contains HTML shell", joined)
+            self.assertIn("bitcoin-historic-txs.csv: contains HTML shell", joined)
+
+    def test_astra_w3_74_tabular_resource_schema_order_checked_regardless_of_suffix(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="geo-w374-tabular-") as tmp:
+            dist = Path(tmp)
+            _create_valid_minimal_dist(dist)
+            # Non-.csv suffix (.txt) declared as tabular-data-resource with swapped column order
+            swapped_txt = b"sats,id\r\n5000000000,tx1\r\n"
+            (dist / "data" / "bitcoin-historic-txs.txt").write_bytes(swapped_txt)
+            dp_path = dist / "data" / "datapackage.json"
+            dp = json.loads(dp_path.read_text("utf-8"))
+            for res in dp["resources"]:
+                if res["name"] == "tx-csv":
+                    res["path"] = "bitcoin-historic-txs.txt"
+                    res["bytes"] = len(swapped_txt)
+                    res["hash"] = f"sha256:{hashlib.sha256(swapped_txt).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+
+            r6_swapped = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_swapped.passed)
+            self.assertIn("CSV header mismatch", "\n".join(r6_swapped.errors))
+
+            # Non-.csv suffix (.dat) with format='csv' only (no profile) and mixed bare \n must also fail
+            bad_crlf_dat = b"id,sats\r\ntx1,5000000000\ntx2,6000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.dat").write_bytes(bad_crlf_dat)
+            for res in dp["resources"]:
+                if res["name"] == "tx-csv":
+                    res.pop("profile", None)
+                    res["path"] = "bitcoin-historic-txs.dat"
+                    res["format"] = "csv"
+                    res["row_count"] = 2
+                    res["bytes"] = len(bad_crlf_dat)
+                    res["hash"] = f"sha256:{hashlib.sha256(bad_crlf_dat).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_dat = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertFalse(r6_dat.passed)
+            self.assertIn("CRLF", "\n".join(r6_dat.errors))
+
+            # Positive control: non-.csv suffix with valid CRLF and matching schema order passes
+            valid_txt = b"id,sats\r\ntx1,5000000000\r\n"
+            (dist / "data" / "bitcoin-historic-txs.txt").write_bytes(valid_txt)
+            for res in dp["resources"]:
+                if res["name"] == "tx-csv":
+                    res["profile"] = "tabular-data-resource"
+                    res["path"] = "bitcoin-historic-txs.txt"
+                    res["row_count"] = 1
+                    res["bytes"] = len(valid_txt)
+                    res["hash"] = f"sha256:{hashlib.sha256(valid_txt).hexdigest()}"
+            dp_path.write_text(json.dumps(dp), encoding="utf-8")
+            r6_ok = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["6_json_csv_datapackage"]
+            self.assertTrue(r6_ok.passed, msg=f"Valid non-.csv tabular resource failed: {r6_ok.errors}")
 
     def test_check7_detects_unlinked_sitemap_url_and_spa_catchall_redirect(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-sm-") as tmp:

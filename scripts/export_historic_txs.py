@@ -39,6 +39,7 @@ import sys
 import unicodedata
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
@@ -450,6 +451,10 @@ def validate_https_url(url: str) -> str:
     authority = authority_and_rest.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
     if not authority or "@" in authority:
         raise ValueError(f"URL has empty host or disallowed userinfo: {url!r}")
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
+        raise ValueError(f"URL failed strict https parsing: {url!r}")
+    _ = parsed.port
     return url
 
 
@@ -669,6 +674,7 @@ def _esc(value: Any) -> str:
 
 
 def _esc_url(url: str) -> str:
+    """Validate strict HTTPS scheme/authority (rejecting javascript:/data:/vbscript:////) then HTML-escape."""
     return html.escape(validate_https_url(url), quote=True)
 
 

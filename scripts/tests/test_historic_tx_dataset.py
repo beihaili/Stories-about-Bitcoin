@@ -811,7 +811,18 @@ class HistoricTxDatasetTests(unittest.TestCase):
         self.assertIn("&#x27;", escaped_url)
         self.assertIn("&amp;", escaped_url)
         self.assertIn("&lt;script&gt;", escaped_url)
-        for bad_url in ("javascript:alert(1)", "http://example.org/a", "https://u:p@example.org/a"):
+        for bad_url in (
+            "javascript:alert(1)",
+            "JAVASCRIPT:alert(1)",
+            "data:text/html,<script>alert(1)</script>",
+            "vbscript:msgbox(1)",
+            "//evil.example/a",
+            "http://example.org/a",
+            "https://u:p@example.org/a",
+            "https://:443/a",
+            "https://example.org:99999/a",
+            "https://[bad/a",
+        ):
             with self.assertRaises(ValueError):
                 mod._esc_url(bad_url)
 
