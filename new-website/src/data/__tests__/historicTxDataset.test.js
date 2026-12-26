@@ -120,7 +120,10 @@ function parseRfc4180Csv(text) {
 describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => {
   const jsonBytes = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.json'));
   const csvBytes = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.csv'));
-  const htmlText = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.html'), 'utf8');
+  const htmlBytes = readFileSync(resolve(PUBLIC_DIR, 'data/bitcoin-historic-txs.html'));
+  const htmlText = htmlBytes.toString('utf8');
+  const datapackageBytes = readFileSync(resolve(PUBLIC_DIR, 'data/datapackage.json'));
+  const datapackage = JSON.parse(datapackageBytes.toString('utf8'));
   const llmsText = readFileSync(resolve(PUBLIC_DIR, 'llms.txt'), 'utf8');
   const dataset = JSON.parse(jsonBytes.toString('utf8'));
 
@@ -260,6 +263,7 @@ describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => 
       ['json', jsonBytes.toString('utf8')],
       ['csv', csvBytes.toString('utf8')],
       ['html', htmlText],
+      ['datapackage.json', datapackageBytes.toString('utf8')],
       ['llms.txt', llmsText],
     ];
     const forbidden = [
@@ -280,11 +284,134 @@ describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => 
     }
   });
 
-  it('advertises JSON, CSV, HTML citation table, and llms.txt alternates in index.html', () => {
+  it('advertises JSON, CSV, HTML citation table, datapackage.json, and llms.txt alternates in index.html', () => {
     const indexHtml = readFileSync(INDEX_HTML_PATH, 'utf8');
     expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.json"');
     expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv"');
     expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/bitcoin-historic-txs.html"');
+    expect(indexHtml).toContain('href="/Stories-about-Bitcoin/data/datapackage.json"');
     expect(indexHtml).toContain('href="/Stories-about-Bitcoin/llms.txt"');
+  });
+
+  it('ships a valid Frictionless datapackage.json matching exact disk bytes, SHA-256 hashes, mediatypes, and row counts', () => {
+    expect(datapackage.$schema).toBe('https://datapackage.org/profiles/2.0/datapackage.json');
+    expect(datapackage.profile).toBe('data-package');
+    expect(datapackage.name).toBe('stories-about-bitcoin-historic-txs');
+    expect(datapackage.license).toBe('CC-BY-4.0');
+    expect(datapackage.checked_date_utc).toBe('2026-12-26');
+    expect(datapackage.row_count).toBe(CANONICAL_ARTIFACTS.length);
+    expect(datapackage.licenses).toEqual([
+      {
+        name: 'CC-BY-4.0',
+        title: 'Creative Commons Attribution 4.0 International',
+        path: 'https://creativecommons.org/licenses/by/4.0/',
+      },
+    ]);
+
+    const expectedResources = [
+      { path: 'bitcoin-historic-txs.json', mediatype: 'application/json', format: 'json', buf: jsonBytes },
+      { path: 'bitcoin-historic-txs.csv', mediatype: 'text/csv', format: 'csv', buf: csvBytes },
+      { path: 'bitcoin-historic-txs.html', mediatype: 'text/html', format: 'html', buf: htmlBytes },
+    ];
+    expect(datapackage.resources).toHaveLength(expectedResources.length);
+
+    for (let i = 0; i < expectedResources.length; i += 1) {
+      const expected = expectedResources[i];
+      const res = datapackage.resources[i];
+      expect(res.path).toBe(expected.path);
+      expect(res.mediatype).toBe(expected.mediatype);
+      expect(res.format).toBe(expected.format);
+      expect(res.bytes).toBe(expected.buf.length);
+      expect(res.hash).toBe(`sha256:${sha256Hex(expected.buf)}`);
+      expect(res.row_count).toBe(CANONICAL_ARTIFACTS.length);
+      expect(res.license).toBe('CC-BY-4.0');
+      expect(res.checked_date_utc).toBe('2026-12-26');
+      expect(res.url).toBe(`https://beihaili.github.io/Stories-about-Bitcoin/data/${expected.path}`);
+    }
+  });
+
+  it('declares a Frictionless Table Schema for CSV covering all 34 columns and validating every row', () => {
+    const csvRes = datapackage.resources.find((r) => r.path === 'bitcoin-historic-txs.csv');
+    expect(csvRes).toBeTruthy();
+    expect(csvRes.profile).toBe('tabular-data-resource');
+    expect(csvRes.dialect).toMatchObject({
+      delimiter: ',',
+      lineTerminator: '\r\n',
+      quoteChar: '"',
+      doubleQuote: true,
+      header: true,
+    });
+    expect(csvRes.schema.primaryKey).toBe('id');
+    expect(csvRes.schema.fields.map((f) => f.name)).toEqual(CSV_COLUMNS);
+
+    const csvRows = parseRfc4180Csv(csvBytes.toString('utf8'));
+    const dataRows = csvRows.slice(1);
+    expect(dataRows).toHaveLength(csvRes.row_count);
+    for (const row of dataRows) {
+      for (let c = 0; c < CSV_COLUMNS.length; c += 1) {
+        const field = csvRes.schema.fields[c];
+        const cell = row[c];
+        expect(cell.length, `${field.name} required`).toBeGreaterThan(0);
+        if (field.type === 'integer') {
+          expect(/^-?\d+$/.test(cell), `${field.name}=${cell}`).toBe(true);
+        } else if (field.type === 'boolean') {
+          expect(['true', 'false']).toContain(cell);
+        } else if (field.type === 'date') {
+          expect(/^\d{4}-\d{2}-\d{2}$/.test(cell), `${field.name}=${cell}`).toBe(true);
+        } else if (field.constraints?.pattern) {
+          expect(new RegExp(field.constraints.pattern).test(cell), `${field.name}=${cell}`).toBe(true);
+        }
+        if (field.format === 'uri') {
+          expect(cell.startsWith('https://'), `${field.name}=${cell}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('links datapackage.json with exact byte size and SHA-256 digest from llms.txt, JSON, and HTML', () => {
+    const dpUrl = 'https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json';
+    expect(dataset.dataset_urls.datapackage).toBe(dpUrl);
+    expect(htmlText).toContain(dpUrl);
+    expect(llmsText).toContain(dpUrl);
+    expect(llmsText).toContain(`${datapackageBytes.length} bytes`);
+    expect(llmsText).toContain(sha256Hex(datapackageBytes));
+    expect(llmsText).toContain(sha256Hex(htmlBytes));
+    expect(llmsText).toContain('CC-BY-4.0');
+  });
+
+  it('rejects Astra W3-35 B-1 2-input null-prevout coinbase PoCs (legacy and SegWit) in txByteDecoder.js', () => {
+    const astraLegacyIdx0 =
+      '01000000' +
+      '02' +
+      '00'.repeat(32) + 'ffffffff' + '02ffff' + 'ffffffff' +
+      '11'.repeat(32) + '00000000' + '00' + 'ffffffff' +
+      '01' + '0000000000000000' + '00' +
+      '00000000';
+    const astraSegwitIdx0 =
+      '01000000' +
+      '0001' +
+      '02' +
+      '00'.repeat(32) + 'ffffffff' + '02ffff' + 'ffffffff' +
+      '11'.repeat(32) + '00000000' + '00' + 'ffffffff' +
+      '01' + '0000000000000000' + '00' +
+      '0120' + '00'.repeat(32) +
+      '0120' + '00'.repeat(32) +
+      '00000000';
+    const segwitIdx1 =
+      '01000000' +
+      '0001' +
+      '02' +
+      '11'.repeat(32) + '00000000' + '00' + 'ffffffff' +
+      '00'.repeat(32) + 'ffffffff' + '02ffff' + 'ffffffff' +
+      '01' + '0000000000000000' + '00' +
+      '0120' + '00'.repeat(32) +
+      '0120' + '00'.repeat(32) +
+      '00000000';
+
+    for (const raw of [astraLegacyIdx0, astraSegwitIdx0, segwitIdx1]) {
+      const res = parseBitcoinTransactionHex(raw);
+      expect(res.ok).toBe(false);
+      expect(res.errorCode).toBe('INVALID_NULL_PREVOUT');
+    }
   });
 });

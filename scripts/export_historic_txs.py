@@ -16,6 +16,7 @@ Exports byte-for-byte deterministic static files under new-website/public/:
   - data/bitcoin-historic-txs.json  (CC BY 4.0 machine-readable dataset + summary)
   - data/bitcoin-historic-txs.csv   (RFC 4180 CRLF + CWE-1236 formula-safe CSV)
   - data/bitcoin-historic-txs.html  (Zero-JS static semantic HTML5 citation table)
+  - data/datapackage.json           (Frictionless Data Package v2 descriptor, CC-BY-4.0)
   - llms.txt                        (Agent index linking dataset files and checksums)
 
 Usage:
@@ -55,7 +56,10 @@ SCHEMA_VERSION = "1.0.0"
 DATASET_ID = "stories-about-bitcoin-historic-txs"
 CHECKED_DATE_UTC = "2026-12-26"
 LICENSE_NAME = "CC BY 4.0"
+SPDX_LICENSE_ID = "CC-BY-4.0"
+LICENSE_FULL_TITLE = "Creative Commons Attribution 4.0 International"
 LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+DATAPACKAGE_SCHEMA_URL = "https://datapackage.org/profiles/2.0/datapackage.json"
 BOOK_LICENSE_NAME = "CC BY-SA 4.0"
 BOOK_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
 CODE_LICENSE_NAME = "MIT"
@@ -77,6 +81,7 @@ _URL_BAD_CHAR_RE = re.compile(r"[\s\\]")
 DATASET_URL_JSON = f"{SITE_BASE_URL}/data/bitcoin-historic-txs.json"
 DATASET_URL_CSV = f"{SITE_BASE_URL}/data/bitcoin-historic-txs.csv"
 DATASET_URL_HTML = f"{SITE_BASE_URL}/data/bitcoin-historic-txs.html"
+DATASET_URL_DATAPACKAGE = f"{SITE_BASE_URL}/data/datapackage.json"
 LLMS_TXT_URL = f"{SITE_BASE_URL}/llms.txt"
 
 CSV_COLUMNS = [
@@ -114,6 +119,53 @@ CSV_COLUMNS = [
     "tag_zh",
     "license",
     "license_url",
+]
+
+CSV_TABLE_SCHEMA_FIELDS: list[dict[str, Any]] = [
+    {"name": "id", "type": "string", "constraints": {"required": True, "unique": True}},
+    {"name": "index", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {"name": "txid", "type": "string", "constraints": {"required": True, "unique": True, "pattern": "^[0-9a-f]{64}$"}},
+    {"name": "wtxid", "type": "string", "constraints": {"required": True, "pattern": "^[0-9a-f]{64}$"}},
+    {"name": "raw_hex_sha256", "type": "string", "constraints": {"required": True, "pattern": "^[0-9a-f]{64}$"}},
+    {"name": "block_height", "type": "integer", "constraints": {"required": True, "minimum": 0}},
+    {"name": "block_hash", "type": "string", "constraints": {"required": True, "pattern": "^[0-9a-f]{64}$"}},
+    {"name": "date_utc", "type": "date", "constraints": {"required": True}},
+    {"name": "checked_date_utc", "type": "date", "constraints": {"required": True}},
+    {"name": "version", "type": "integer", "constraints": {"required": True}},
+    {"name": "is_coinbase", "type": "boolean", "constraints": {"required": True}},
+    {"name": "is_segwit", "type": "boolean", "constraints": {"required": True}},
+    {"name": "raw_byte_size", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {"name": "base_byte_size", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {"name": "weight_wu", "type": "integer", "constraints": {"required": True, "minimum": 4}},
+    {"name": "vsize_vb", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {"name": "input_count", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {"name": "output_count", "type": "integer", "constraints": {"required": True, "minimum": 1}},
+    {
+        "name": "total_output_sats",
+        "type": "string",
+        "description": "Exact integer satoshis encoded as decimal string to preserve precision.",
+        "constraints": {"required": True, "pattern": "^[0-9]+$"},
+    },
+    {
+        "name": "total_output_btc",
+        "type": "string",
+        "description": "Exact fixed-point 8-decimal BTC string.",
+        "constraints": {"required": True, "pattern": "^[0-9]+\\.[0-9]{8}$"},
+    },
+    {"name": "locktime", "type": "integer", "constraints": {"required": True, "minimum": 0}},
+    {"name": "era", "type": "string", "constraints": {"required": True}},
+    {"name": "chapter_id", "type": "integer", "constraints": {"required": True, "minimum": 0}},
+    {"name": "story_slug", "type": "string", "constraints": {"required": True}},
+    {"name": "story_url_en", "type": "string", "format": "uri", "constraints": {"required": True}},
+    {"name": "story_url_zh", "type": "string", "format": "uri", "constraints": {"required": True}},
+    {"name": "lab_url", "type": "string", "format": "uri", "constraints": {"required": True}},
+    {"name": "primary_source_url", "type": "string", "format": "uri", "constraints": {"required": True}},
+    {"name": "title_en", "type": "string", "constraints": {"required": True}},
+    {"name": "title_zh", "type": "string", "constraints": {"required": True}},
+    {"name": "tag_en", "type": "string", "constraints": {"required": True}},
+    {"name": "tag_zh", "type": "string", "constraints": {"required": True}},
+    {"name": "license", "type": "string", "constraints": {"required": True}},
+    {"name": "license_url", "type": "string", "format": "uri", "constraints": {"required": True}},
 ]
 
 VERIFICATION_METHOD = (
@@ -226,11 +278,14 @@ def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dic
 
     Validates single-tx MAX_MONEY output bounds (0..21,000,000 BTC per output and
     per-tx output sum), NOT chain-level money supply or input-minus-output fees
-    (UTXO inputs are absent from standalone wire hex). For SegWit coinbases,
-    enforces BIP-141's single 32-byte witness reserved value. When block_height
-    is supplied for a coinbase, attaches block_subsidy_sats (without falsely
-    rejecting burned subsidies or fee-bearing coinbases) and enforces the BIP-34
-    minimal height push in scriptSig for block_height >= 227836.
+    (UTXO inputs are absent from standalone wire hex). Enforces Bitcoin consensus
+    coinbase uniqueness: a coinbase transaction MUST have vin_count == 1 with null
+    prevout (00*32, 0xffffffff); any null prevout in a multi-input transaction is
+    rejected with WireDecodeError. For SegWit coinbases, enforces BIP-141's single
+    32-byte witness reserved value. When block_height is supplied for a coinbase,
+    attaches block_subsidy_sats (without falsely rejecting burned subsidies or
+    fee-bearing coinbases) and enforces the BIP-34 minimal height push in scriptSig
+    for block_height >= 227836.
     """
     if not isinstance(raw_hex, str) or not raw_hex:
         raise WireDecodeError("rawHex must be a non-empty string")
@@ -275,7 +330,10 @@ def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dic
         is_null_prevout = prev_txid == ZERO_HASH_32 and prev_vout == UINT32_MAX
         if is_null_prevout:
             if vin_count != 1 or idx != 0:
-                raise WireDecodeError("Null prevout allowed only as sole input of a coinbase tx")
+                raise WireDecodeError(
+                    f"Null prevout allowed only as sole input of a coinbase tx "
+                    f"(vin_count={vin_count}, idx={idx})"
+                )
             if not (2 <= script_len <= 100):
                 raise WireDecodeError(f"Coinbase scriptSig length {script_len} outside 2..100 bytes")
             is_coinbase = True
@@ -284,6 +342,9 @@ def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dic
             raise WireDecodeError(f"Zero prevout hash with non-coinbase vout {prev_vout}")
 
         non_wit_parts.extend((prev_txid, prev_vout_bytes, script_varint, script_sig, seq_bytes))
+
+    if is_coinbase and vin_count != 1:
+        raise WireDecodeError(f"Coinbase transaction must have vin_count == 1, got {vin_count}")
 
     if (
         is_coinbase
@@ -569,6 +630,7 @@ def build_dataset_payload(
             "json": DATASET_URL_JSON,
             "csv": DATASET_URL_CSV,
             "html_table": DATASET_URL_HTML,
+            "datapackage": DATASET_URL_DATAPACKAGE,
             "llms_txt": LLMS_TXT_URL,
         },
         "row_count": len(rows),
@@ -653,6 +715,7 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
     json_url = _esc_url(payload["dataset_urls"]["json"])
     csv_url = _esc_url(payload["dataset_urls"]["csv"])
     html_url = _esc_url(payload["dataset_urls"]["html_table"])
+    datapackage_url = _esc_url(payload["dataset_urls"]["datapackage"])
     llms_url = _esc_url(payload["dataset_urls"]["llms_txt"])
     license_url = _esc_url(payload["license_url"])
     repo_url = _esc_url(payload["source_repository"])
@@ -668,6 +731,7 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
         f'    <link rel="canonical" href="{html_url}" />\n'
         f'    <link rel="alternate" type="application/json" title="Historic Bitcoin Transactions (JSON)" href="{json_url}" />\n'
         f'    <link rel="alternate" type="text/csv" title="Historic Bitcoin Transactions (CSV)" href="{csv_url}" />\n'
+        f'    <link rel="alternate" type="application/json" title="Frictionless Data Package (datapackage.json)" href="{datapackage_url}" />\n'
         f'    <link rel="alternate" type="text/markdown" title="llms.txt agent index" href="{llms_url}" />\n'
         "    <style>\n"
         "      :root { color-scheme: light dark; --bg: #fffbf0; --surface: #ffffff; --ink: #2b1d0e; "
@@ -723,6 +787,7 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
         '        <div class="links">\n'
         f'          <a class="pill" href="{json_url}">Download JSON</a>\n'
         f'          <a class="pill" href="{csv_url}">Download CSV (RFC 4180)</a>\n'
+        f'          <a class="pill" href="{datapackage_url}">Data Package (datapackage.json)</a>\n'
         f'          <a class="pill" href="{llms_url}">llms.txt Index</a>\n'
         f'          <a class="pill" href="{_esc_url(SITE_BASE_URL + "/#artifact-lab")}">Interactive Byte Decoder Lab</a>\n'
         f'          <a class="pill" href="{repo_url}">Source Repository</a>\n'
@@ -768,12 +833,153 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
     )
 
 
+def build_datapackage_payload(
+    payload: dict[str, Any],
+    json_bytes: bytes,
+    csv_bytes: bytes,
+    html_bytes: bytes,
+    json_sha256: str,
+    csv_sha256: str,
+    html_sha256: str,
+) -> dict[str, Any]:
+    """Build a deterministic Frictionless Data Package descriptor for the dataset pack."""
+    if [f["name"] for f in CSV_TABLE_SCHEMA_FIELDS] != CSV_COLUMNS:
+        raise ValueError("CSV_TABLE_SCHEMA_FIELDS out of sync with CSV_COLUMNS")
+
+    row_count = int(payload["row_count"])
+    checked = str(payload["checked_date_utc"])
+    dt.date.fromisoformat(checked)
+
+    json_url = validate_https_url(payload["dataset_urls"]["json"])
+    csv_url = validate_https_url(payload["dataset_urls"]["csv"])
+    html_url = validate_https_url(payload["dataset_urls"]["html_table"])
+    datapackage_url = validate_https_url(payload["dataset_urls"]["datapackage"])
+    license_url = validate_https_url(payload["license_url"])
+    homepage_url = validate_https_url(f"{SITE_BASE_URL}/")
+    source_fixture_url = validate_https_url(f"{REPO_URL}/blob/main/{SOURCE_FIXTURE_REL}")
+
+    return {
+        "$schema": validate_https_url(DATAPACKAGE_SCHEMA_URL),
+        "profile": "data-package",
+        "name": DATASET_ID,
+        "id": datapackage_url,
+        "title": payload["title"],
+        "description": payload["description"],
+        "version": payload["schema_version"],
+        "homepage": homepage_url,
+        "checked_date_utc": checked,
+        "license": SPDX_LICENSE_ID,
+        "licenses": [
+            {
+                "name": SPDX_LICENSE_ID,
+                "title": LICENSE_FULL_TITLE,
+                "path": license_url,
+            }
+        ],
+        "row_count": row_count,
+        "keywords": [
+            "bitcoin",
+            "mainnet",
+            "transactions",
+            "raw-tx",
+            "sha256d",
+            "segwit",
+            "taproot",
+            "runes",
+            "ordinals",
+            "primary-source",
+        ],
+        "sources": [
+            {
+                "title": "Stories about Bitcoin — Canonical Mainnet Raw Transaction Fixtures",
+                "path": source_fixture_url,
+            }
+        ],
+        "resources": [
+            {
+                "name": "bitcoin-historic-txs-json",
+                "title": "Verified Historic Bitcoin Mainnet Transactions (JSON)",
+                "description": (
+                    "Structured JSON dataset envelope with summary totals, verification "
+                    "methodology, and cryptographically verified mainnet transaction records."
+                ),
+                "path": "bitcoin-historic-txs.json",
+                "url": json_url,
+                "format": "json",
+                "mediatype": "application/json",
+                "encoding": "utf-8",
+                "bytes": len(json_bytes),
+                "hash": f"sha256:{json_sha256}",
+                "row_count": row_count,
+                "license": SPDX_LICENSE_ID,
+                "checked_date_utc": checked,
+            },
+            {
+                "name": "bitcoin-historic-txs-csv",
+                "profile": "tabular-data-resource",
+                "title": "Verified Historic Bitcoin Mainnet Transactions (CSV, RFC 4180)",
+                "description": (
+                    "RFC 4180 CRLF, CWE-1236 formula-safe CSV table maintaining 1:1 parity "
+                    "with bitcoin-historic-txs.json."
+                ),
+                "path": "bitcoin-historic-txs.csv",
+                "url": csv_url,
+                "format": "csv",
+                "mediatype": "text/csv",
+                "encoding": "utf-8",
+                "bytes": len(csv_bytes),
+                "hash": f"sha256:{csv_sha256}",
+                "row_count": row_count,
+                "license": SPDX_LICENSE_ID,
+                "checked_date_utc": checked,
+                "dialect": {
+                    "delimiter": ",",
+                    "lineTerminator": "\r\n",
+                    "quoteChar": '"',
+                    "doubleQuote": True,
+                    "header": True,
+                },
+                "schema": {
+                    "fields": CSV_TABLE_SCHEMA_FIELDS,
+                    "primaryKey": "id",
+                },
+            },
+            {
+                "name": "bitcoin-historic-txs-html",
+                "title": "Verified Historic Bitcoin Mainnet Transactions (Static HTML Citation Table)",
+                "description": (
+                    "Zero-JavaScript semantic HTML5 citation table matching "
+                    "bitcoin-historic-txs.json and bitcoin-historic-txs.csv 1:1."
+                ),
+                "path": "bitcoin-historic-txs.html",
+                "url": html_url,
+                "format": "html",
+                "mediatype": "text/html",
+                "encoding": "utf-8",
+                "bytes": len(html_bytes),
+                "hash": f"sha256:{html_sha256}",
+                "row_count": row_count,
+                "license": SPDX_LICENSE_ID,
+                "checked_date_utc": checked,
+            },
+        ],
+    }
+
+
+def render_datapackage_json(datapackage: dict[str, Any]) -> str:
+    return json.dumps(datapackage, ensure_ascii=False, indent=2) + "\n"
+
+
 def render_llms_txt(
     payload: dict[str, Any],
     json_bytes: bytes,
     csv_bytes: bytes,
+    html_bytes: bytes,
+    datapackage_bytes: bytes,
     json_sha256: str,
     csv_sha256: str,
+    html_sha256: str,
+    datapackage_sha256: str,
 ) -> str:
     s = payload["summary"]
     tx_lines = "\n".join(
@@ -788,15 +994,19 @@ def render_llms_txt(
         "> Open-source bilingual (ZH/EN) literary history of Bitcoin (1976-2025, 39 chapters) paired with "
         f"{s['total_verified_txs']} cryptographically verified Bitcoin mainnet raw transactions.\n\n"
         f"Checked date (UTC): {payload['checked_date_utc']}. "
-        f"Dataset license: [{LICENSE_NAME}]({LICENSE_URL}). "
+        f"Dataset license: [{LICENSE_NAME}]({LICENSE_URL}) (`{SPDX_LICENSE_ID}`). "
         f"Book prose license: [{BOOK_LICENSE_NAME}]({BOOK_LICENSE_URL}). Code license: {CODE_LICENSE_NAME}. "
         "Note: This file is a navigation index for coding agents, not a search-ranking claim.\n\n"
         "## Primary-Source Datasets\n\n"
+        f"- [Frictionless Data Package (`datapackage.json`)]({DATASET_URL_DATAPACKAGE}): "
+        f"3 resources (JSON, CSV, HTML), {len(datapackage_bytes)} bytes, SHA-256 `{datapackage_sha256}`, "
+        f"SPDX `{SPDX_LICENSE_ID}`\n"
         f"- [Verified Historic Bitcoin Transactions (JSON)]({DATASET_URL_JSON}): "
         f"{s['total_verified_txs']} rows, {len(json_bytes)} bytes, SHA-256 `{json_sha256}`\n"
         f"- [Verified Historic Bitcoin Transactions (CSV, RFC 4180)]({DATASET_URL_CSV}): "
         f"{s['total_verified_txs']} rows, {len(csv_bytes)} bytes, SHA-256 `{csv_sha256}`\n"
         f"- [Static Zero-JS HTML Citation Table]({DATASET_URL_HTML}): "
+        f"{s['total_verified_txs']} rows, {len(html_bytes)} bytes, SHA-256 `{html_sha256}` — "
         "Full HTML table readable with JavaScript disabled, with checksums and methodology\n"
         f"- [Interactive Byte Decoder Lab]({SITE_BASE_URL}/#artifact-lab): "
         "Browser-side SHA-256d verifier and byte-range inspector for all 7 canonical artifacts\n\n"
@@ -833,13 +1043,34 @@ def generate_outputs(
     json_sha256 = hashlib.sha256(json_bytes).hexdigest()
     csv_sha256 = hashlib.sha256(csv_bytes).hexdigest()
     html_bytes = render_html_citation_table(payload, json_sha256, csv_sha256).encode("utf-8")
-    llms_bytes = render_llms_txt(payload, json_bytes, csv_bytes, json_sha256, csv_sha256).encode(
-        "utf-8"
+    html_sha256 = hashlib.sha256(html_bytes).hexdigest()
+    datapackage = build_datapackage_payload(
+        payload=payload,
+        json_bytes=json_bytes,
+        csv_bytes=csv_bytes,
+        html_bytes=html_bytes,
+        json_sha256=json_sha256,
+        csv_sha256=csv_sha256,
+        html_sha256=html_sha256,
     )
+    datapackage_bytes = render_datapackage_json(datapackage).encode("utf-8")
+    datapackage_sha256 = hashlib.sha256(datapackage_bytes).hexdigest()
+    llms_bytes = render_llms_txt(
+        payload=payload,
+        json_bytes=json_bytes,
+        csv_bytes=csv_bytes,
+        html_bytes=html_bytes,
+        datapackage_bytes=datapackage_bytes,
+        json_sha256=json_sha256,
+        csv_sha256=csv_sha256,
+        html_sha256=html_sha256,
+        datapackage_sha256=datapackage_sha256,
+    ).encode("utf-8")
     return {
         "data/bitcoin-historic-txs.json": json_bytes,
         "data/bitcoin-historic-txs.csv": csv_bytes,
         "data/bitcoin-historic-txs.html": html_bytes,
+        "data/datapackage.json": datapackage_bytes,
         "llms.txt": llms_bytes,
     }
 

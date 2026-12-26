@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import datetime as dt
 import hashlib
 import io
 import json
@@ -302,6 +303,7 @@ class HistoricTxDatasetTests(unittest.TestCase):
             "data/bitcoin-historic-txs.json",
             "data/bitcoin-historic-txs.csv",
             "data/bitcoin-historic-txs.html",
+            "data/datapackage.json",
             "llms.txt",
         ):
             text = (PUBLIC_DIR / rel).read_text("utf-8")
@@ -541,6 +543,244 @@ class HistoricTxDatasetTests(unittest.TestCase):
             "and cross-checked against the browser/Node decoder",
             (PUBLIC_DIR / "llms.txt").read_text("utf-8"),
         )
+
+    def test_astra_w3_35_b1_rejects_multi_input_coinbase_legacy_and_segwit(self) -> None:
+        # Exact Astra W3-35 B-1 legacy 2-input null-prevout PoC (vin[0] null prevout)
+        astra_legacy_idx0 = (
+            "01000000"
+            "02"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "00000000"
+        )
+        # Multi-input legacy with null prevout at vin[1]
+        legacy_idx1 = (
+            "01000000"
+            "02"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "00000000"
+        )
+        # Multi-input legacy where both inputs are null prevouts
+        legacy_both_null = (
+            "01000000"
+            "02"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "00000000"
+        )
+        # Exact Astra W3-35 B-1 SegWit 2-input null-prevout PoC (two 32-byte witness items)
+        astra_segwit_idx0 = (
+            "01000000"
+            "0001"
+            "02"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "0120" + "00" * 32
+            + "0120" + "00" * 32
+            + "00000000"
+        )
+        # Multi-input SegWit with null prevout at vin[1] and two 32-byte witness items
+        segwit_idx1 = (
+            "01000000"
+            "0001"
+            "02"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "0120" + "00" * 32
+            + "0120" + "00" * 32
+            + "00000000"
+        )
+        # Multi-input with zero prevout hash and non-0xffffffff vout
+        multi_zero_hash_non_cb_vout = (
+            "01000000"
+            "02"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "00" * 32 + "00000000" + "02ffff" + "ffffffff"
+            + "01" + "0000000000000000" + "00"
+            + "00000000"
+        )
+        for label, raw in (
+            ("astra_legacy_idx0", astra_legacy_idx0),
+            ("legacy_idx1", legacy_idx1),
+            ("legacy_both_null", legacy_both_null),
+            ("astra_segwit_idx0", astra_segwit_idx0),
+            ("segwit_idx1", segwit_idx1),
+            ("multi_zero_hash_non_cb_vout", multi_zero_hash_non_cb_vout),
+        ):
+            for height in (None, 0, 840_000):
+                with self.assertRaises(
+                    mod.WireDecodeError,
+                    msg=f"Unexpectedly accepted multi-input null-prevout {label} (height={height})",
+                ):
+                    mod.decode_raw_transaction(raw, block_height=height)
+
+        # Positive controls: valid 1-input legacy & SegWit coinbases remain accepted
+        legacy_cb = mod.decode_raw_transaction(self._build_coinbase_tx(script_sig=b"\xff\xff"))
+        self.assertTrue(legacy_cb["is_coinbase"])
+        self.assertEqual(legacy_cb["input_count"], 1)
+
+        segwit_cb = mod.decode_raw_transaction(
+            self._build_coinbase_tx(script_sig=b"\xff\xff", witness_items=[b"\x00" * 32])
+        )
+        self.assertTrue(segwit_cb["is_coinbase"])
+        self.assertTrue(segwit_cb["is_segwit"])
+        self.assertEqual(segwit_cb["input_count"], 1)
+
+    def test_datapackage_json_matches_frictionless_spec_and_disk_digests(self) -> None:
+        dp_path = PUBLIC_DIR / "data" / "datapackage.json"
+        self.assertTrue(dp_path.is_file(), "Missing new-website/public/data/datapackage.json")
+        dp = json.loads(dp_path.read_text("utf-8"))
+
+        self.assertEqual(dp["$schema"], mod.DATAPACKAGE_SCHEMA_URL)
+        self.assertEqual(dp["profile"], "data-package")
+        self.assertEqual(dp["name"], mod.DATASET_ID)
+        self.assertEqual(dp["id"], mod.DATASET_URL_DATAPACKAGE)
+        self.assertEqual(dp["version"], mod.SCHEMA_VERSION)
+        self.assertEqual(dp["license"], "CC-BY-4.0")
+        self.assertEqual(dp["checked_date_utc"], "2026-12-26")
+        self.assertEqual(dp["row_count"], 7)
+        self.assertEqual(dp["licenses"][0]["name"], "CC-BY-4.0")
+        self.assertEqual(dp["licenses"][0]["path"], mod.LICENSE_URL)
+
+        resources = dp["resources"]
+        self.assertEqual(len(resources), 3)
+        expected_specs = [
+            ("bitcoin-historic-txs.json", "application/json", "json"),
+            ("bitcoin-historic-txs.csv", "text/csv", "csv"),
+            ("bitcoin-historic-txs.html", "text/html", "html"),
+        ]
+        self.assertEqual([r["path"] for r in resources], [s[0] for s in expected_specs])
+
+        for res, (rel_name, mediatype, fmt) in zip(resources, expected_specs):
+            disk_bytes = (PUBLIC_DIR / "data" / rel_name).read_bytes()
+            disk_sha256 = hashlib.sha256(disk_bytes).hexdigest()
+            self.assertEqual(res["path"], rel_name)
+            self.assertEqual(res["format"], fmt)
+            self.assertEqual(res["mediatype"], mediatype)
+            self.assertEqual(res["encoding"], "utf-8")
+            self.assertEqual(res["bytes"], len(disk_bytes))
+            self.assertEqual(res["hash"], f"sha256:{disk_sha256}")
+            self.assertEqual(res["row_count"], 7)
+            self.assertEqual(res["license"], "CC-BY-4.0")
+            self.assertEqual(res["checked_date_utc"], "2026-12-26")
+            self.assertEqual(mod.validate_https_url(res["url"]), res["url"])
+
+    def test_datapackage_csv_table_schema_matches_columns_and_validates_all_rows(self) -> None:
+        dp = json.loads((PUBLIC_DIR / "data" / "datapackage.json").read_text("utf-8"))
+        csv_res = next(r for r in dp["resources"] if r["path"] == "bitcoin-historic-txs.csv")
+        self.assertEqual(csv_res["profile"], "tabular-data-resource")
+        self.assertEqual(csv_res["dialect"]["lineTerminator"], "\r\n")
+        self.assertEqual(csv_res["dialect"]["delimiter"], ",")
+        self.assertEqual(csv_res["schema"]["primaryKey"], "id")
+
+        fields = csv_res["schema"]["fields"]
+        self.assertEqual([f["name"] for f in fields], mod.CSV_COLUMNS)
+
+        csv_text = (PUBLIC_DIR / "data" / "bitcoin-historic-txs.csv").read_text("utf-8")
+        rows = list(csv.DictReader(io.StringIO(csv_text, newline="")))
+        self.assertEqual(len(rows), csv_res["row_count"])
+
+        seen_unique: dict[str, set[str]] = {}
+        for row in rows:
+            for field in fields:
+                name = field["name"]
+                val = row[name]
+                constraints = field.get("constraints", {})
+                if constraints.get("required"):
+                    self.assertNotEqual(val, "", msg=f"Empty required CSV cell {name}")
+                if constraints.get("unique"):
+                    seen_unique.setdefault(name, set())
+                    self.assertNotIn(val, seen_unique[name], msg=f"Duplicate unique CSV cell {name}={val}")
+                    seen_unique[name].add(val)
+                ftype = field["type"]
+                if ftype == "integer":
+                    ival = int(val)
+                    if "minimum" in constraints:
+                        self.assertGreaterEqual(ival, constraints["minimum"])
+                elif ftype == "boolean":
+                    self.assertIn(val, ("true", "false"))
+                elif ftype == "date":
+                    dt.date.fromisoformat(val)
+                elif ftype == "string":
+                    if "pattern" in constraints:
+                        self.assertIsNotNone(
+                            re.match(constraints["pattern"], val),
+                            msg=f"CSV field {name}={val!r} failed pattern {constraints['pattern']}",
+                        )
+                    if field.get("format") == "uri":
+                        mod.validate_https_url(val)
+
+    def test_datapackage_linked_from_llms_txt_html_json_and_index_html(self) -> None:
+        dp_bytes = (PUBLIC_DIR / "data" / "datapackage.json").read_bytes()
+        dp_sha = hashlib.sha256(dp_bytes).hexdigest()
+        html_bytes = (PUBLIC_DIR / "data" / "bitcoin-historic-txs.html").read_bytes()
+        html_sha = hashlib.sha256(html_bytes).hexdigest()
+
+        llms_text = (PUBLIC_DIR / "llms.txt").read_text("utf-8")
+        self.assertIn(mod.DATASET_URL_DATAPACKAGE, llms_text)
+        self.assertIn(f"{len(dp_bytes)} bytes", llms_text)
+        self.assertIn(dp_sha, llms_text)
+        self.assertIn(html_sha, llms_text)
+        self.assertIn("CC-BY-4.0", llms_text)
+
+        payload = json.loads((PUBLIC_DIR / "data" / "bitcoin-historic-txs.json").read_text("utf-8"))
+        self.assertEqual(payload["dataset_urls"]["datapackage"], mod.DATASET_URL_DATAPACKAGE)
+
+        html_text = html_bytes.decode("utf-8")
+        self.assertIn(mod.DATASET_URL_DATAPACKAGE, html_text)
+
+        index_html = (REPO_ROOT / "new-website" / "index.html").read_text("utf-8")
+        self.assertIn('href="/Stories-about-Bitcoin/data/datapackage.json"', index_html)
+
+    def test_check_mode_detects_datapackage_drift_and_missing(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="btc-geo-dp-check-") as tmp:
+            tmp_dir = Path(tmp)
+            wrote = subprocess.run(
+                [sys.executable, str(SCRIPT_PATH), "--public-dir", str(tmp_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(wrote.returncode, 0, msg=wrote.stderr)
+
+            clean = subprocess.run(
+                [sys.executable, str(SCRIPT_PATH), "--check", "--public-dir", str(tmp_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(clean.returncode, 0, msg=clean.stderr)
+            self.assertIn("CHECK OK: 5 files verified", clean.stdout)
+
+            dp_path = tmp_dir / "data" / "datapackage.json"
+            original = dp_path.read_bytes()
+            dp_path.write_bytes(original + b"\n")
+            drift = subprocess.run(
+                [sys.executable, str(SCRIPT_PATH), "--check", "--public-dir", str(tmp_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(drift.returncode, 0)
+            self.assertIn("DRIFT", drift.stderr)
+            self.assertIn("datapackage.json", drift.stderr)
+
+            dp_path.unlink()
+            missing = subprocess.run(
+                [sys.executable, str(SCRIPT_PATH), "--check", "--public-dir", str(tmp_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertIn("MISSING", missing.stderr)
+            self.assertIn("datapackage.json", missing.stderr)
 
 
 if __name__ == "__main__":

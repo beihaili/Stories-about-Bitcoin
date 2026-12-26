@@ -1,0 +1,361 @@
+{
+  "$schema": "https://datapackage.org/profiles/2.0/datapackage.json",
+  "profile": "data-package",
+  "name": "stories-about-bitcoin-historic-txs",
+  "id": "https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json",
+  "title": "Stories about Bitcoin — Verified Historic Mainnet Transactions",
+  "description": "Machine-readable dataset of cryptographically verified Bitcoin mainnet historic transactions derived directly from untruncated raw wire hex.",
+  "version": "1.0.0",
+  "homepage": "https://beihaili.github.io/Stories-about-Bitcoin/",
+  "checked_date_utc": "2026-12-26",
+  "license": "CC-BY-4.0",
+  "licenses": [
+    {
+      "name": "CC-BY-4.0",
+      "title": "Creative Commons Attribution 4.0 International",
+      "path": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  ],
+  "row_count": 7,
+  "keywords": [
+    "bitcoin",
+    "mainnet",
+    "transactions",
+    "raw-tx",
+    "sha256d",
+    "segwit",
+    "taproot",
+    "runes",
+    "ordinals",
+    "primary-source"
+  ],
+  "sources": [
+    {
+      "title": "Stories about Bitcoin — Canonical Mainnet Raw Transaction Fixtures",
+      "path": "https://github.com/beihaili/Stories-about-Bitcoin/blob/main/new-website/src/data/canonicalArtifacts.js"
+    }
+  ],
+  "resources": [
+    {
+      "name": "bitcoin-historic-txs-json",
+      "title": "Verified Historic Bitcoin Mainnet Transactions (JSON)",
+      "description": "Structured JSON dataset envelope with summary totals, verification methodology, and cryptographically verified mainnet transaction records.",
+      "path": "bitcoin-historic-txs.json",
+      "url": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json",
+      "format": "json",
+      "mediatype": "application/json",
+      "encoding": "utf-8",
+      "bytes": 15840,
+      "hash": "sha256:3fba3db8329887c9b2d0065accbf65dc70b69d549f56ed49a1afff4df3770c4d",
+      "row_count": 7,
+      "license": "CC-BY-4.0",
+      "checked_date_utc": "2026-12-26"
+    },
+    {
+      "name": "bitcoin-historic-txs-csv",
+      "profile": "tabular-data-resource",
+      "title": "Verified Historic Bitcoin Mainnet Transactions (CSV, RFC 4180)",
+      "description": "RFC 4180 CRLF, CWE-1236 formula-safe CSV table maintaining 1:1 parity with bitcoin-historic-txs.json.",
+      "path": "bitcoin-historic-txs.csv",
+      "url": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv",
+      "format": "csv",
+      "mediatype": "text/csv",
+      "encoding": "utf-8",
+      "bytes": 7646,
+      "hash": "sha256:fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa",
+      "row_count": 7,
+      "license": "CC-BY-4.0",
+      "checked_date_utc": "2026-12-26",
+      "dialect": {
+        "delimiter": ",",
+        "lineTerminator": "\r\n",
+        "quoteChar": "\"",
+        "doubleQuote": true,
+        "header": true
+      },
+      "schema": {
+        "fields": [
+          {
+            "name": "id",
+            "type": "string",
+            "constraints": {
+              "required": true,
+              "unique": true
+            }
+          },
+          {
+            "name": "index",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "txid",
+            "type": "string",
+            "constraints": {
+              "required": true,
+              "unique": true,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "wtxid",
+            "type": "string",
+            "constraints": {
+              "required": true,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "raw_hex_sha256",
+            "type": "string",
+            "constraints": {
+              "required": true,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "block_height",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "block_hash",
+            "type": "string",
+            "constraints": {
+              "required": true,
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          {
+            "name": "date_utc",
+            "type": "date",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "checked_date_utc",
+            "type": "date",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "version",
+            "type": "integer",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "is_coinbase",
+            "type": "boolean",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "is_segwit",
+            "type": "boolean",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "raw_byte_size",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "base_byte_size",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "weight_wu",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 4
+            }
+          },
+          {
+            "name": "vsize_vb",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "input_count",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "output_count",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "total_output_sats",
+            "type": "string",
+            "description": "Exact integer satoshis encoded as decimal string to preserve precision.",
+            "constraints": {
+              "required": true,
+              "pattern": "^[0-9]+$"
+            }
+          },
+          {
+            "name": "total_output_btc",
+            "type": "string",
+            "description": "Exact fixed-point 8-decimal BTC string.",
+            "constraints": {
+              "required": true,
+              "pattern": "^[0-9]+\\.[0-9]{8}$"
+            }
+          },
+          {
+            "name": "locktime",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "era",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "chapter_id",
+            "type": "integer",
+            "constraints": {
+              "required": true,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "story_slug",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "story_url_en",
+            "type": "string",
+            "format": "uri",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "story_url_zh",
+            "type": "string",
+            "format": "uri",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "lab_url",
+            "type": "string",
+            "format": "uri",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "primary_source_url",
+            "type": "string",
+            "format": "uri",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "title_en",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "title_zh",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "tag_en",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "tag_zh",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "license",
+            "type": "string",
+            "constraints": {
+              "required": true
+            }
+          },
+          {
+            "name": "license_url",
+            "type": "string",
+            "format": "uri",
+            "constraints": {
+              "required": true
+            }
+          }
+        ],
+        "primaryKey": "id"
+      }
+    },
+    {
+      "name": "bitcoin-historic-txs-html",
+      "title": "Verified Historic Bitcoin Mainnet Transactions (Static HTML Citation Table)",
+      "description": "Zero-JavaScript semantic HTML5 citation table matching bitcoin-historic-txs.json and bitcoin-historic-txs.csv 1:1.",
+      "path": "bitcoin-historic-txs.html",
+      "url": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html",
+      "format": "html",
+      "mediatype": "text/html",
+      "encoding": "utf-8",
+      "bytes": 18039,
+      "hash": "sha256:fa0d77c15fa9f17b9905ad6d3b4b3df2dd957bb45b887352a31cedab6ed1a464",
+      "row_count": 7,
+      "license": "CC-BY-4.0",
+      "checked_date_utc": "2026-12-26"
+    }
+  ]
+}

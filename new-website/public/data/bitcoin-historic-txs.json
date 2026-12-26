@@ -16,6 +16,7 @@
     "json": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json",
     "csv": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv",
     "html_table": "https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html",
+    "datapackage": "https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json",
     "llms_txt": "https://beihaili.github.io/Stories-about-Bitcoin/llms.txt"
   },
   "row_count": 7,
