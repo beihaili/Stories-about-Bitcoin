@@ -1,0 +1,389 @@
+import { Buffer } from 'node:buffer';
+import { createHash } from 'node:crypto';
+import { describe, it, expect } from 'vitest';
+import { CANONICAL_ARTIFACTS, BYTE_KIND_META } from '../../data/canonicalArtifacts';
+import { getChapterById } from '../../data/chapters';
+import { isSafeExplorerUrl, isValidHex64 } from '../onChainArtifact';
+import {
+  decodeOrdinalsEnvelopeHex,
+  decodeRunestoneScriptHex,
+  formatSatoshisToBtc,
+  hexToBytesStrict,
+  parseBitcoinTransactionHex,
+  sha256Bytes,
+  sha256dHex,
+  sha256dReversedHex,
+} from '../txByteDecoder';
+
+function nodeSha256(buf) {
+  return createHash('sha256').update(buf).digest();
+}
+
+function nodeSha256dReversed(buf) {
+  const first = nodeSha256(buf);
+  const second = nodeSha256(first);
+  return Buffer.from(second).reverse().toString('hex');
+}
+
+function createRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function randInt(rng, min, max) {
+  return min + Math.floor(rng() * (max - min + 1));
+}
+
+function hasForbiddenDisplayCodePoint(str) {
+  for (const ch of str) {
+    const cp = ch.codePointAt(0);
+    if (
+      cp < 0x20 ||
+      cp === 0x7f ||
+      (cp >= 0x80 && cp <= 0x9f) ||
+      (cp >= 0xfdd0 && cp <= 0xfdef) ||
+      (cp & 0xffff) === 0xfffe ||
+      (cp & 0xffff) === 0xffff
+    ) {
+      return true;
+    }
+    if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(ch)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+describe('txByteDecoder — SHA-256d, 7 Classic Mainnet Artifacts, and Malformed-Hex Fuzzing', () => {
+  describe('FIPS 180-4 synchronous SHA-256 / SHA-256d parity with node:crypto', () => {
+    it('matches node:crypto across empty, NIST vectors, boundary block sizes, and all 7 canonical txs', () => {
+      const encoder = new TextEncoder();
+      const vectors = [
+        new Uint8Array(0),
+        encoder.encode('abc'),
+        encoder.encode('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+        new Uint8Array(55).fill(0x61), // exact padding boundary
+        new Uint8Array(56).fill(0x62), // spills to 2nd SHA-256 block
+        new Uint8Array(64).fill(0x63),
+        new Uint8Array(128).fill(0xfe),
+      ];
+
+      for (const vec of vectors) {
+        const jsDigest = Buffer.from(sha256Bytes(vec)).toString('hex');
+        const nodeDigest = nodeSha256(vec).toString('hex');
+        expect(jsDigest).toBe(nodeDigest);
+        expect(sha256dReversedHex(vec)).toBe(nodeSha256dReversed(vec));
+      }
+
+      for (const artifact of CANONICAL_ARTIFACTS) {
+        const parsedBytes = hexToBytesStrict(artifact.rawHex);
+        expect(parsedBytes.ok).toBe(true);
+        expect(sha256dReversedHex(parsedBytes.bytes)).toBe(nodeSha256dReversed(parsedBytes.bytes));
+        expect(sha256dReversedHex(parsedBytes.bytes)).toBe(artifact.expectedWtxid);
+        expect(sha256dHex(parsedBytes.bytes).length).toBe(64);
+      }
+    });
+  });
+
+  describe('7 Classic Canonical On-Chain Artifacts — SHA256d, byte-offset continuity, satoshis & decoded payloads', () => {
+    it('contains exactly 7 canonical artifacts with valid chapters, block hashes, and safe explorer URLs', () => {
+      expect(CANONICAL_ARTIFACTS).toHaveLength(7);
+      const ids = new Set(CANONICAL_ARTIFACTS.map((a) => a.id));
+      expect(ids.size).toBe(7);
+
+      for (const a of CANONICAL_ARTIFACTS) {
+        expect(getChapterById(a.chapterId), `chapterId for ${a.id}`).toBeTruthy();
+        expect(isValidHex64(a.blockHash), `blockHash for ${a.id}`).toBe(true);
+        expect(isValidHex64(a.expectedTxid), `expectedTxid for ${a.id}`).toBe(true);
+        expect(isValidHex64(a.expectedWtxid), `expectedWtxid for ${a.id}`).toBe(true);
+        expect(isSafeExplorerUrl(a.explorerUrl), `explorerUrl for ${a.id}`).toBe(true);
+      }
+    });
+
+    it('verifies strict SHA256d TxID/wTxID, byte-offset continuity, and exact totals for every artifact', () => {
+      for (const artifact of CANONICAL_ARTIFACTS) {
+        const res = parseBitcoinTransactionHex(artifact.rawHex);
+        expect(res.ok, `${artifact.id} failed: ${res.error || ''}`).toBe(true);
+
+        // Cryptographic SHA256d proof
+        expect(res.txid, `${artifact.id} txid`).toBe(artifact.expectedTxid);
+        expect(res.wtxid, `${artifact.id} wtxid`).toBe(artifact.expectedWtxid);
+        expect(res.byteLength, `${artifact.id} byteLength`).toBe(artifact.expectedByteLength);
+        expect(res.weight, `${artifact.id} weight`).toBe(artifact.expectedWeight);
+        expect(res.vinCount, `${artifact.id} vinCount`).toBe(artifact.expectedVinCount);
+        expect(res.voutCount, `${artifact.id} voutCount`).toBe(artifact.expectedVoutCount);
+        expect(res.locktime, `${artifact.id} locktime`).toBe(artifact.expectedLocktime);
+        expect(res.totalOutputSats, `${artifact.id} satoshis`).toBe(BigInt(artifact.expectedTotalSats));
+
+        // Strict byte-offset continuity invariant: [0, byteLength) with zero gaps, zero overlaps, exact hex match
+        expect(res.segments.length).toBeGreaterThan(0);
+        expect(res.segments[0].start).toBe(0);
+        let prevEnd = 0;
+        let reconstructedHex = '';
+        for (const seg of res.segments) {
+          expect(seg.start, `${artifact.id} gap/overlap before ${seg.id}`).toBe(prevEnd);
+          expect(seg.end, `${artifact.id} empty segment ${seg.id}`).toBeGreaterThan(seg.start);
+          expect(seg.byteLength).toBe(seg.end - seg.start);
+          expect(seg.hex.length).toBe(seg.byteLength * 2);
+          expect(BYTE_KIND_META[seg.kind], `unknown kind ${seg.kind}`).toBeTruthy();
+          expect(seg.label.zh).toBeTruthy();
+          expect(seg.label.en).toBeTruthy();
+          expect(seg.summary.zh).toBeTruthy();
+          expect(seg.summary.en).toBeTruthy();
+          expect(seg.detail.zh).toBeTruthy();
+          expect(seg.detail.en).toBeTruthy();
+          prevEnd = seg.end;
+          reconstructedHex += seg.hex;
+        }
+        expect(prevEnd).toBe(res.byteLength);
+        expect(reconstructedHex).toBe(artifact.rawHex);
+
+        // Focus segment referenced by UI exists in parsed segments
+        expect(res.segments.some((s) => s.id === artifact.focusSegmentId)).toBe(true);
+      }
+    });
+
+    it('decodes exact historical text, satoshis, witness stacks, Runes, and Ordinals across all 7 artifacts', () => {
+      const byId = Object.fromEntries(
+        CANONICAL_ARTIFACTS.map((a) => [a.id, parseBitcoinTransactionHex(a.rawHex)])
+      );
+
+      // 1. Genesis Coinbase (#0)
+      const genesis = byId['genesis-coinbase'];
+      expect(genesis.isCoinbase).toBe(true);
+      expect(genesis.isSegWit).toBe(false);
+      expect(genesis.outputs[0].satoshis).toBe(5_000_000_000n);
+      expect(genesis.outputs[0].btc).toBe('50.00000000');
+      expect(genesis.outputs[0].scriptType).toBe('P2PK');
+      expect(genesis.extractedTexts.join(' ')).toContain(
+        'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks'
+      );
+
+      // 2. Block #170 Hal Finney Tx
+      const hal = byId['block-170-hal-finney'];
+      expect(hal.isCoinbase).toBe(false);
+      expect(hal.isSegWit).toBe(false);
+      expect(hal.inputs[0].prevTxidBE).toBe(
+        '0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9'
+      );
+      expect(hal.outputs[0].satoshis).toBe(1_000_000_000n); // 10 BTC to Hal Finney
+      expect(hal.outputs[1].satoshis).toBe(4_000_000_000n); // 40 BTC change to Satoshi
+      expect(hal.outputs[0].scriptType).toBe('P2PK');
+      expect(hal.outputs[1].scriptType).toBe('P2PK');
+
+      // 3. 10,000 BTC Pizza Tx (Full 131-input raw artifact)
+      const pizza = byId['pizza-10000-btc'];
+      expect(pizza.isSegWit).toBe(false);
+      expect(pizza.vinCount).toBe(131);
+      expect(pizza.voutCount).toBe(1);
+      expect(pizza.outputs[0].satoshis).toBe(1_000_000_000_000n);
+      expect(pizza.outputs[0].btc).toBe('10,000.00000000');
+      expect(pizza.outputs[0].scriptType).toBe('P2PKH');
+
+      // 4. SegWit Activation Block #481,824 Witness Tx
+      const segwit = byId['segwit-activation'];
+      expect(segwit.isSegWit).toBe(true);
+      expect(segwit.txid).not.toBe(segwit.wtxid);
+      expect(segwit.inputs[0].witness).toHaveLength(2);
+      expect(segwit.outputs[0].satoshis).toBe(311_000n);
+      expect(segwit.outputs[1].satoshis).toBe(0n);
+      expect(segwit.outputs[1].scriptType).toBe('OP_RETURN');
+      expect(segwit.outputs[1].opReturnText).toBe(
+        'BIP141 \\o/ Hello SegWit :-) keep it strong! LLAP Bitcoin twitter.com/khs9ne'
+      );
+
+      // 5. Taproot Activation-Day Schnorr Key-Path Spend (#709,635)
+      const taproot = byId['taproot-schnorr'];
+      expect(taproot.isSegWit).toBe(true);
+      expect(taproot.txid).not.toBe(taproot.wtxid);
+      expect(taproot.inputs[0].scriptSigLen).toBe(0);
+      expect(taproot.inputs[0].witness).toHaveLength(1);
+      expect(taproot.inputs[0].witness[0].length).toBe(128); // 64-byte Schnorr signature
+      expect(taproot.outputs[0].opReturnText).toBe(
+        'I like Schnorr sigs and I cannot lie. @bitbug42'
+      );
+      expect(taproot.outputs[1].satoshis).toBe(67_230n);
+      expect(taproot.outputs[1].scriptType).toBe('P2TR');
+      expect(taproot.locktime).toBe(709_631);
+
+      // 6. Block #666,666 OP_RETURN Message
+      const opret = byId['op-return-666666'];
+      expect(opret.isSegWit).toBe(true);
+      expect(opret.outputs[0].satoshis).toBe(432_100n);
+      expect(opret.outputs[1].satoshis).toBe(432_100n);
+      expect(opret.outputs[2].satoshis).toBe(0n);
+      expect(opret.outputs[2].opReturnText).toBe(
+        'Do not be overcome by evil, but overcome evil with good - Romans 12:21'
+      );
+
+      // 7. Block #840,000 Rune #1 & Ordinals Taproot Witness Envelope
+      const runes = byId['runes-ordinals-840000'];
+      expect(runes.isSegWit).toBe(true);
+      expect(runes.outputs[0].satoshis).toBe(1_797_928_002n);
+      expect(runes.outputs[0].scriptType).toBe('P2TR');
+      expect(runes.outputs[1].satoshis).toBe(0n);
+      expect(runes.outputs[1].scriptType).toBe('OP_RETURN');
+      expect(runes.runestone).toMatchObject({
+        runeName: 'ZZZZZFEHUZZZZZ',
+        spacedRuneName: 'Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z',
+        symbol: 'ᚠ',
+        symbolCodePoint: 'U+16A0',
+        divisibility: 2,
+        isEtching: true,
+        hasTerms: true,
+        isTurbo: true,
+        premine: '11000000000',
+        cap: '1111111',
+        amount: '100',
+      });
+      expect(runes.ordinalsEnvelope).toMatchObject({
+        marker: 'ord',
+        hasRuneCommitment: true,
+      });
+      expect(runes.inputs[0].witness).toHaveLength(3);
+      expect(runes.segments.some((s) => s.decoded?.role === 'taproot-control-block')).toBe(true);
+    });
+
+    it('formats satoshi amounts accurately across 0, small dust, 50 BTC, and 10,000 BTC', () => {
+      expect(formatSatoshisToBtc(0n)).toBe('0.00000000');
+      expect(formatSatoshisToBtc(546n)).toBe('0.00000546');
+      expect(formatSatoshisToBtc(5_000_000_000n)).toBe('50.00000000');
+      expect(formatSatoshisToBtc(1_000_000_000_000n)).toBe('10,000.00000000');
+      expect(formatSatoshisToBtc(-1n)).toBe('0.00000000');
+    });
+  });
+
+  describe('malformed hex, truncation, trailing bytes, Runestone/Ordinals edge cases & 3,500+ fuzz suite', () => {
+    it('rejects every single prefix truncation and trailing-byte extension of canonical artifacts cleanly', () => {
+      for (const artifact of CANONICAL_ARTIFACTS) {
+        const len = artifact.rawHex.length / 2;
+        if (len <= 500) {
+          // Exhaustively test EVERY single byte boundary truncation 0..len-1
+          for (let cut = 0; cut < len; cut += 1) {
+            const prefix = artifact.rawHex.slice(0, cut * 2);
+            const res = parseBitcoinTransactionHex(prefix);
+            expect(res.ok, `${artifact.id} cut@${cut} unexpectedly passed`).toBe(false);
+            expect(typeof res.error).toBe('string');
+          }
+        } else {
+          // Sampled critical cuts on 23,620-byte Pizza tx (header, input boundaries, end)
+          for (const cut of [0, 4, 5, 36, 41, 180, 1000, 12000, len - 40, len - 5, len - 1]) {
+            const res = parseBitcoinTransactionHex(artifact.rawHex.slice(0, cut * 2));
+            expect(res.ok).toBe(false);
+          }
+        }
+
+        // Trailing garbage byte must be rejected
+        const trailing = parseBitcoinTransactionHex(`${artifact.rawHex}00`);
+        expect(trailing.ok).toBe(false);
+        expect(trailing.errorCode).toBe('TRAILING_BYTES');
+      }
+    });
+
+    it('rejects bad types, odd/non-hex, oversized hex, invalid SegWit flags, and non-canonical varints', () => {
+      for (const bad of [
+        null,
+        undefined,
+        12345,
+        {},
+        [],
+        '',
+        '   ',
+        '0x',
+        'abc',
+        'zzzzzzzzzzzzzzzzzzzz',
+        '01000000',
+        '01000000000000000000', // SegWit marker 0x00 with bad flag 0x00
+        '01000000000201000000', // SegWit marker 0x00 with bad flag 0x02
+        '01000000fd0100' + '00'.repeat(45), // non-canonical vin_count varint (0xfd 0x01 0x00)
+        '01000000ff' + 'ff'.repeat(16), // 0xff giant varint bomb
+        'aa'.repeat(300000), // exceeds 256 KiB cap
+      ]) {
+        const res = parseBitcoinTransactionHex(bad);
+        expect(res.ok).toBe(false);
+        expect(typeof res.error).toBe('string');
+      }
+    });
+
+    it('sanitizes XSS/bidi/control codepoints inside OP_RETURN, Runestone, and Ordinals envelopes', () => {
+      // Unterminated LEB128 Runestone returns null cleanly
+      expect(decodeRunestoneScriptHex('6a5d0480808080')).toBeNull();
+      expect(decodeRunestoneScriptHex('6a04deadbeef')).toBeNull();
+      expect(decodeOrdinalsEnvelopeHex('0063036f7264')).toBeNull(); // missing OP_ENDIF
+
+      // Valid Ordinals text envelope with control/bidi bytes gets masked cleanly
+      const evilBody = '001fe280ae3c7363726970743e'; // NUL + US + RLO + "<script>"
+      const envHex = `0063036f726401010a746578742f706c61696e000d${evilBody}68`;
+      const env = decodeOrdinalsEnvelopeHex(envHex);
+      expect(env).not.toBeNull();
+      expect(env.contentType).toBe('text/plain');
+      expect(hasForbiddenDisplayCodePoint(env.bodyText)).toBe(false);
+    });
+
+    it('fuzzes parseBitcoinTransactionHex over 2,200 random & byte-mutated payloads with zero throws', () => {
+      const rng = createRng(0x20261226);
+      const compactHexes = CANONICAL_ARTIFACTS.filter((a) => a.expectedByteLength < 500).map((a) => a.rawHex);
+      const hexAlphabet = '0123456789abcdefABCDEFgGzZ \n\t';
+
+      for (let i = 0; i < 2200; i += 1) {
+        let candidate = '';
+        const mode = i % 4;
+        if (mode === 0) {
+          // Pure random bytes
+          const byteLen = randInt(rng, 0, 220);
+          const arr = new Uint8Array(byteLen);
+          for (let k = 0; k < byteLen; k += 1) arr[k] = randInt(rng, 0, 255);
+          candidate = Buffer.from(arr).toString('hex');
+        } else if (mode === 1) {
+          // Mutate 1..3 bytes in a real canonical tx
+          const base = compactHexes[randInt(rng, 0, compactHexes.length - 1)];
+          const buf = Buffer.from(base, 'hex');
+          const flips = randInt(rng, 1, 3);
+          for (let f = 0; f < flips; f += 1) {
+            buf[randInt(rng, 0, buf.length - 1)] = randInt(rng, 0, 255);
+          }
+          candidate = buf.toString('hex');
+        } else if (mode === 2) {
+          // Random slice / splice of a canonical tx
+          const base = compactHexes[randInt(rng, 0, compactHexes.length - 1)];
+          const start = randInt(rng, 0, Math.max(0, base.length - 2));
+          const end = randInt(rng, start, base.length);
+          candidate = base.slice(start, end);
+        } else {
+          // Malformed characters & whitespace noise
+          const len = randInt(rng, 0, 96);
+          for (let k = 0; k < len; k += 1) {
+            candidate += hexAlphabet[randInt(rng, 0, hexAlphabet.length - 1)];
+          }
+        }
+
+        const res = parseBitcoinTransactionHex(candidate);
+        expect(typeof res.ok).toBe('boolean');
+        if (res.ok) {
+          // Even if a mutated tx accidentally remains structurally valid, all invariants MUST hold
+          let prevEnd = 0;
+          let joined = '';
+          for (const seg of res.segments) {
+            expect(seg.start).toBe(prevEnd);
+            expect(seg.end).toBeGreaterThan(seg.start);
+            prevEnd = seg.end;
+            joined += seg.hex;
+          }
+          expect(prevEnd).toBe(res.byteLength);
+          expect(joined).toBe(res.normalizedHex);
+          expect(isValidHex64(res.txid)).toBe(true);
+          expect(isValidHex64(res.wtxid)).toBe(true);
+          expect(res.wtxid).toBe(nodeSha256dReversed(Buffer.from(res.normalizedHex, 'hex')));
+          for (const txt of res.extractedTexts) {
+            expect(hasForbiddenDisplayCodePoint(txt)).toBe(false);
+          }
+        } else {
+          expect(typeof res.error).toBe('string');
+        }
+      }
+    });
+  });
+});
