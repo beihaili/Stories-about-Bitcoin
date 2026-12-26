@@ -15,6 +15,7 @@ import { getChapterById } from './data/chapters';
 import { getChapterLabel } from './utils/site';
 
 const Timeline = lazy(() => import('./components/home/Timeline'));
+const ArtifactDecoderLab = lazy(() => import('./components/home/ArtifactDecoderLab'));
 const FiguresGallery = lazy(() => import('./components/home/FiguresGallery'));
 const ChapterGrid = lazy(() => import('./components/home/ChapterGrid'));
 const GiscusComments = lazy(() => import('./components/common/GiscusComments'));
@@ -50,6 +51,7 @@ function getInitialLang() {
 function App() {
   const [lang, setLangState] = useState(getInitialLang);
   const [actionToast, setActionToast] = useState(null);
+  const [selectedLabArtifactId, setSelectedLabArtifactId] = useState('genesis-coinbase');
   const { theme, toggleTheme } = useTheme();
 
   // We wire achievement check after reading progress updates (including cross-tab HonKit reads)
@@ -169,6 +171,16 @@ function App() {
     window.history.replaceState({}, '', url);
   }, []);
 
+  const handleInspectInLab = useCallback((artifactId) => {
+    if (artifactId) {
+      setSelectedLabArtifactId(artifactId);
+    }
+    const el = document.getElementById('artifact-lab');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, []);
+
   // Sync if URL changes externally (e.g. back/forward)
   useEffect(() => {
     const handlePopState = () => {
@@ -236,7 +248,25 @@ function App() {
         {/* Timeline Section */}
         <section id="timeline">
           <Suspense fallback={<LoadingSpinner />}>
-            <Timeline lang={lang} onReadChapter={handleMarkAsRead} />
+            <Timeline
+              lang={lang}
+              setLang={setLang}
+              onReadChapter={handleMarkAsRead}
+              onInspectInLab={handleInspectInLab}
+            />
+          </Suspense>
+        </section>
+
+        {/* 7 Classic On-Chain Artifacts Byte-Level Decoder Lab */}
+        <section id="artifact-lab">
+          <Suspense fallback={<LoadingSpinner />}>
+            <ArtifactDecoderLab
+              lang={lang}
+              setLang={setLang}
+              selectedArtifactId={selectedLabArtifactId}
+              onSelectArtifact={setSelectedLabArtifactId}
+              onReadChapter={handleMarkAsRead}
+            />
           </Suspense>
         </section>
 

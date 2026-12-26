@@ -4,7 +4,7 @@ import { FaBook, FaGithub, FaBars, FaTimes, FaSun, FaMoon } from 'react-icons/fa
 import LanguageSwitcher from './LanguageSwitcher';
 import { GITHUB_REPO_URL, getBookUrl, getChapterUrl, getChapterLabel } from '../../utils/site';
 
-const SECTION_IDS = ['timeline', 'figures', 'chapters'];
+const SECTION_IDS = ['timeline', 'artifact-lab', 'figures', 'chapters'];
 
 const Navbar = ({ lang, setLang, theme, toggleTheme, nextChapter = null, onResumeRead }) => {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -60,6 +60,7 @@ const Navbar = ({ lang, setLang, theme, toggleTheme, nextChapter = null, onResum
       continueRead: '继续阅读',
       chapters: '章节目录',
       timeline: '时间线',
+      lab: '字节实验室',
       figures: '关键人物',
     },
     en: {
@@ -68,6 +69,7 @@ const Navbar = ({ lang, setLang, theme, toggleTheme, nextChapter = null, onResum
       continueRead: 'Continue Reading',
       chapters: 'Chapters',
       timeline: 'Timeline',
+      lab: 'Byte Lab',
       figures: 'Key Figures',
     }
   };
@@ -89,6 +91,7 @@ const Navbar = ({ lang, setLang, theme, toggleTheme, nextChapter = null, onResum
 
   const navItems = [
     { id: 'timeline', label: t.timeline },
+    { id: 'artifact-lab', label: t.lab },
     { id: 'figures', label: t.figures },
     { id: 'chapters', label: t.chapters },
   ];
