@@ -11,7 +11,6 @@ import {
   decodeBytesToReadableText,
   decodeCoinbaseHex,
   readCompactSize,
-  reverseHexByteOrder,
 } from './onChainArtifact';
 
 const MAX_TX_HEX_CHARS = 524288; // 256 KiB cap matching onChainArtifact.js
@@ -21,13 +20,63 @@ const MAX_RUNE_LEB128_STEPS = 19; // uint128 max requires at most 19 LEB128 byte
 const MAX_UINT128 = (1n << 128n) - 1n;
 const MAX_RUNE_DIVISIBILITY = 38n;
 const MAX_MONEY_SATS = 2_100_000_000_000_000n; // 21,000,000 BTC in satoshis
-const NULL_TXID_HEX = '0'.repeat(64);
 const HEX_CLEAN_RE = /^[0-9a-fA-F]+$/;
 
 const BYTE_TO_HEX = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const UNKNOWN_OPS = Array.from({ length: 256 }, (_, i) => `OP_UNKNOWN_0x${BYTE_TO_HEX[i]}`);
+const PUSHBYTES_OPS = Array.from({ length: 76 }, (_, i) => `OP_PUSHBYTES_${i}`);
 
-// FIPS 180-4 SHA-256 constants
-const SHA256_K = new Uint32Array([
+const HEX_NIBBLE = new Int8Array(128).fill(-1);
+for (let c = 48; c <= 57; c += 1) HEX_NIBBLE[c] = c - 48;
+for (let c = 65; c <= 70; c += 1) HEX_NIBBLE[c] = c - 55;
+for (let c = 97; c <= 102; c += 1) HEX_NIBBLE[c] = c - 87;
+
+const SCRIPT_OPCODES = {
+  0x00: 'OP_0',
+  0x4f: 'OP_1NEGATE',
+  0x51: 'OP_1',
+  0x52: 'OP_2',
+  0x53: 'OP_3',
+  0x54: 'OP_4',
+  0x55: 'OP_5',
+  0x56: 'OP_6',
+  0x57: 'OP_7',
+  0x58: 'OP_8',
+  0x59: 'OP_9',
+  0x5a: 'OP_10',
+  0x5b: 'OP_11',
+  0x5c: 'OP_12',
+  0x5d: 'OP_13',
+  0x5e: 'OP_14',
+  0x5f: 'OP_15',
+  0x60: 'OP_16',
+  0x61: 'OP_NOP',
+  0x63: 'OP_IF',
+  0x64: 'OP_NOTIF',
+  0x67: 'OP_ELSE',
+  0x68: 'OP_ENDIF',
+  0x69: 'OP_VERIFY',
+  0x6a: 'OP_RETURN',
+  0x75: 'OP_DROP',
+  0x76: 'OP_DUP',
+  0x87: 'OP_EQUAL',
+  0x88: 'OP_EQUALVERIFY',
+  0xa6: 'OP_RIPEMD160',
+  0xa7: 'OP_SHA1',
+  0xa8: 'OP_SHA256',
+  0xa9: 'OP_HASH160',
+  0xaa: 'OP_HASH256',
+  0xac: 'OP_CHECKSIG',
+  0xad: 'OP_CHECKSIGVERIFY',
+  0xae: 'OP_CHECKMULTISIG',
+  0xaf: 'OP_CHECKMULTISIGVERIFY',
+  0xb1: 'OP_CHECKLOCKTIMEVERIFY',
+  0xb2: 'OP_CHECKSEQUENCEVERIFY',
+  0xba: 'OP_CHECKSIGADD',
+};
+
+// FIPS 180-4 SHA-256 constants (stored as Int32 for zero-boxing V8 32-bit arithmetic)
+const SHA256_K = new Int32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
   0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
   0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -38,60 +87,106 @@ const SHA256_K = new Uint32Array([
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ]);
 
-const SHA256_INIT = new Uint32Array([
-  0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-  0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
-]);
+// Reusable synchronous scratch buffers (safe because JS hashing runs synchronously without re-entrancy)
+const SHA256_W16 = new Int32Array(16);
+const SHA256_BLOCK = new Uint8Array(64);
+const SHA256_STATE = new Int32Array(8);
 
-/**
- * Synchronous FIPS 180-4 SHA-256 over a Uint8Array.
- * @param {Uint8Array} data
- * @returns {Uint8Array} 32-byte digest
- */
-export function sha256Bytes(data) {
+function toByteView(data) {
   if (!ArrayBuffer.isView(data) || data.BYTES_PER_ELEMENT !== 1) {
     throw new TypeError('sha256Bytes expects a Uint8Array');
   }
-  const bytes =
-    data instanceof Uint8Array
-      ? data
-      : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  const len = bytes.length;
-  const totalLen = ((len + 9 + 63) >> 6) << 6;
-  const padded = new Uint8Array(totalLen);
-  padded.set(bytes, 0);
-  padded[len] = 0x80;
+  return data instanceof Uint8Array
+    ? data
+    : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+}
 
-  // 64-bit big-endian bit length
-  const bitLenHi = Math.floor(len / 0x20000000);
-  const bitLenLo = (len << 3) >>> 0;
-  const view = new DataView(padded.buffer);
-  view.setUint32(totalLen - 8, bitLenHi, false);
-  view.setUint32(totalLen - 4, bitLenLo, false);
+function sha256ResetState(state) {
+  state[0] = 0x6a09e667;
+  state[1] = 0xbb67ae85 | 0;
+  state[2] = 0x3c6ef372;
+  state[3] = 0xa54ff53a | 0;
+  state[4] = 0x510e527f;
+  state[5] = 0x9b05688c | 0;
+  state[6] = 0x1f83d9ab;
+  state[7] = 0x5be0cd19;
+}
 
-  let h0 = SHA256_INIT[0];
-  let h1 = SHA256_INIT[1];
-  let h2 = SHA256_INIT[2];
-  let h3 = SHA256_INIT[3];
-  let h4 = SHA256_INIT[4];
-  let h5 = SHA256_INIT[5];
-  let h6 = SHA256_INIT[6];
-  let h7 = SHA256_INIT[7];
+function sha256CompressBlock16(state, w) {
+  const k = SHA256_K;
+  let a = state[0];
+  let b = state[1];
+  let c = state[2];
+  let d = state[3];
+  let e = state[4];
+  let f = state[5];
+  let g = state[6];
+  let h = state[7];
 
-  const w = new Uint32Array(64);
+  for (let i = 0; i < 16; i += 1) {
+    const wi = w[i];
+    const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+    const ch = g ^ (e & (f ^ g));
+    const t1 = (h + S1 + ch + k[i] + wi) | 0;
+    const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+    const maj = (a & b) | (c & (a | b));
+    const t2 = (S0 + maj) | 0;
+    h = g;
+    g = f;
+    f = e;
+    e = (d + t1) | 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (t1 + t2) | 0;
+  }
+  for (let i = 16; i < 64; i += 1) {
+    const x = w[(i + 1) & 15];
+    const y = w[(i + 14) & 15];
+    const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+    const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+    const slot = i & 15;
+    const wi = (w[slot] = (w[slot] + s0 + w[(i + 9) & 15] + s1) | 0);
+    const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+    const ch = g ^ (e & (f ^ g));
+    const t1 = (h + S1 + ch + k[i] + wi) | 0;
+    const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+    const maj = (a & b) | (c & (a | b));
+    const t2 = (S0 + maj) | 0;
+    h = g;
+    g = f;
+    f = e;
+    e = (d + t1) | 0;
+    d = c;
+    c = b;
+    b = a;
+    a = (t1 + t2) | 0;
+  }
 
-  for (let offset = 0; offset < totalLen; offset += 64) {
-    for (let i = 0; i < 16; i += 1) {
-      w[i] = view.getUint32(offset + i * 4, false);
-    }
-    for (let i = 16; i < 64; i += 1) {
-      const x = w[i - 15];
-      const y = w[i - 2];
-      const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
-      const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
-      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
-    }
+  state[0] = (state[0] + a) | 0;
+  state[1] = (state[1] + b) | 0;
+  state[2] = (state[2] + c) | 0;
+  state[3] = (state[3] + d) | 0;
+  state[4] = (state[4] + e) | 0;
+  state[5] = (state[5] + f) | 0;
+  state[6] = (state[6] + g) | 0;
+  state[7] = (state[7] + h) | 0;
+}
 
+function sha256CompressAllBlocks(src, start, end, state, w) {
+  let h0 = state[0];
+  let h1 = state[1];
+  let h2 = state[2];
+  let h3 = state[3];
+  let h4 = state[4];
+  let h5 = state[5];
+  let h6 = state[6];
+  let h7 = state[7];
+  const k = SHA256_K;
+
+  let pos = start;
+  const limit = end - 64;
+  while (pos <= limit) {
     let a = h0;
     let b = h1;
     let c = h2;
@@ -101,51 +196,201 @@ export function sha256Bytes(data) {
     let g = h6;
     let h = h7;
 
-    for (let i = 0; i < 64; i += 1) {
+    // Fuse 16-word rolling message schedule directly into the 64-round compression loop
+    for (let i = 0; i < 16; i += 1) {
+      const p = pos + (i << 2);
+      const wi = (w[i] = (src[p] << 24) | (src[p + 1] << 16) | (src[p + 2] << 8) | src[p + 3]);
       const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const ch = g ^ (e & (f ^ g));
+      const t1 = (h + S1 + ch + k[i] + wi) | 0;
       const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (S0 + maj) >>> 0;
-
+      const maj = (a & b) | (c & (a | b));
+      const t2 = (S0 + maj) | 0;
       h = g;
       g = f;
       f = e;
-      e = (d + temp1) >>> 0;
+      e = (d + t1) | 0;
       d = c;
       c = b;
       b = a;
-      a = (temp1 + temp2) >>> 0;
+      a = (t1 + t2) | 0;
+    }
+    for (let i = 16; i < 64; i += 1) {
+      const x = w[(i + 1) & 15];
+      const y = w[(i + 14) & 15];
+      const s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+      const s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+      const slot = i & 15;
+      const wi = (w[slot] = (w[slot] + s0 + w[(i + 9) & 15] + s1) | 0);
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = g ^ (e & (f ^ g));
+      const t1 = (h + S1 + ch + k[i] + wi) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) | (c & (a | b));
+      const t2 = (S0 + maj) | 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + t1) | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) | 0;
     }
 
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
+    h0 = (h0 + a) | 0;
+    h1 = (h1 + b) | 0;
+    h2 = (h2 + c) | 0;
+    h3 = (h3 + d) | 0;
+    h4 = (h4 + e) | 0;
+    h5 = (h5 + f) | 0;
+    h6 = (h6 + g) | 0;
+    h7 = (h7 + h) | 0;
+    pos += 64;
   }
 
-  const out = new Uint8Array(32);
-  const outView = new DataView(out.buffer);
-  outView.setUint32(0, h0, false);
-  outView.setUint32(4, h1, false);
-  outView.setUint32(8, h2, false);
-  outView.setUint32(12, h3, false);
-  outView.setUint32(16, h4, false);
-  outView.setUint32(20, h5, false);
-  outView.setUint32(24, h6, false);
-  outView.setUint32(28, h7, false);
+  state[0] = h0;
+  state[1] = h1;
+  state[2] = h2;
+  state[3] = h3;
+  state[4] = h4;
+  state[5] = h5;
+  state[6] = h6;
+  state[7] = h7;
+  return pos;
+}
+
+function sha256FeedSlice(src, start, end, state, w, block, blockFill) {
+  let pos = start;
+  let fill = blockFill;
+  if (fill > 0) {
+    const need = 64 - fill;
+    const avail = end - pos;
+    if (avail < need) {
+      block.set(src.subarray(pos, end), fill);
+      return fill + avail;
+    }
+    block.set(src.subarray(pos, pos + need), fill);
+    sha256CompressAllBlocks(block, 0, 64, state, w);
+    pos += need;
+    fill = 0;
+  }
+  pos = sha256CompressAllBlocks(src, pos, end, state, w);
+  if (pos < end) {
+    const rem = end - pos;
+    for (let i = 0; i < rem; i += 1) {
+      block[i] = src[pos + i];
+    }
+    fill = rem;
+  }
+  return fill;
+}
+
+function sha256Finalize(totalLen, state, w, block, blockFill) {
+  let fill = blockFill;
+  block[fill] = 0x80;
+  fill += 1;
+  if (fill > 56) {
+    for (let i = fill; i < 64; i += 1) block[i] = 0;
+    sha256CompressAllBlocks(block, 0, 64, state, w);
+    fill = 0;
+  }
+  for (let i = fill; i < 56; i += 1) block[i] = 0;
+
+  // 64-bit big-endian bit length
+  const bitLenHi = Math.floor(totalLen / 0x20000000);
+  const bitLenLo = (totalLen << 3) | 0;
+  for (let i = 0, p = 0; i < 14; i += 1, p += 4) {
+    w[i] = (block[p] << 24) | (block[p + 1] << 16) | (block[p + 2] << 8) | block[p + 3];
+  }
+  w[14] = bitLenHi | 0;
+  w[15] = bitLenLo;
+  sha256CompressBlock16(state, w);
+}
+
+function sha256SecondPassInPlace(state, w) {
+  // Hash the 32-byte digest held directly in state[0..7] without intermediate byte serialization
+  w[0] = state[0];
+  w[1] = state[1];
+  w[2] = state[2];
+  w[3] = state[3];
+  w[4] = state[4];
+  w[5] = state[5];
+  w[6] = state[6];
+  w[7] = state[7];
+  w[8] = -0x80000000;
+  w[9] = 0;
+  w[10] = 0;
+  w[11] = 0;
+  w[12] = 0;
+  w[13] = 0;
+  w[14] = 0;
+  w[15] = 256;
+  sha256ResetState(state);
+  sha256CompressBlock16(state, w);
+}
+
+function stateToHexBE(state) {
+  let out = '';
+  for (let i = 0; i < 8; i += 1) {
+    const x = state[i];
+    out +=
+      BYTE_TO_HEX[(x >>> 24) & 0xff] +
+      BYTE_TO_HEX[(x >>> 16) & 0xff] +
+      BYTE_TO_HEX[(x >>> 8) & 0xff] +
+      BYTE_TO_HEX[x & 0xff];
+  }
   return out;
 }
 
-function bytesToHex(bytes) {
+function stateToHexLE(state) {
   let out = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    out += BYTE_TO_HEX[bytes[i]];
+  for (let i = 7; i >= 0; i -= 1) {
+    const x = state[i];
+    out +=
+      BYTE_TO_HEX[x & 0xff] +
+      BYTE_TO_HEX[(x >>> 8) & 0xff] +
+      BYTE_TO_HEX[(x >>> 16) & 0xff] +
+      BYTE_TO_HEX[(x >>> 24) & 0xff];
+  }
+  return out;
+}
+
+function sha256dReversedHexFromSlices(bytes, s1Start, s1End, s2Start, s2End, s3Start, s3End) {
+  const state = SHA256_STATE;
+  const w = SHA256_W16;
+  const block = SHA256_BLOCK;
+  sha256ResetState(state);
+  let fill = sha256FeedSlice(bytes, s1Start, s1End, state, w, block, 0);
+  fill = sha256FeedSlice(bytes, s2Start, s2End, state, w, block, fill);
+  fill = sha256FeedSlice(bytes, s3Start, s3End, state, w, block, fill);
+  const totalLen = (s1End - s1Start) + (s2End - s2Start) + (s3End - s3Start);
+  sha256Finalize(totalLen, state, w, block, fill);
+  sha256SecondPassInPlace(state, w);
+  return stateToHexLE(state);
+}
+
+/**
+ * Synchronous FIPS 180-4 SHA-256 over a Uint8Array.
+ * @param {Uint8Array} data
+ * @returns {Uint8Array} 32-byte digest
+ */
+export function sha256Bytes(data) {
+  const bytes = toByteView(data);
+  const state = SHA256_STATE;
+  const w = SHA256_W16;
+  const block = SHA256_BLOCK;
+  sha256ResetState(state);
+  const fill = sha256FeedSlice(bytes, 0, bytes.length, state, w, block, 0);
+  sha256Finalize(bytes.length, state, w, block, fill);
+
+  const out = new Uint8Array(32);
+  for (let i = 0, p = 0; i < 8; i += 1, p += 4) {
+    const x = state[i];
+    out[p] = (x >>> 24) & 0xff;
+    out[p + 1] = (x >>> 16) & 0xff;
+    out[p + 2] = (x >>> 8) & 0xff;
+    out[p + 3] = x & 0xff;
   }
   return out;
 }
@@ -156,7 +401,15 @@ function bytesToHex(bytes) {
  * @returns {string}
  */
 export function sha256dHex(data) {
-  return bytesToHex(sha256Bytes(sha256Bytes(data)));
+  const bytes = toByteView(data);
+  const state = SHA256_STATE;
+  const w = SHA256_W16;
+  const block = SHA256_BLOCK;
+  sha256ResetState(state);
+  const fill = sha256FeedSlice(bytes, 0, bytes.length, state, w, block, 0);
+  sha256Finalize(bytes.length, state, w, block, fill);
+  sha256SecondPassInPlace(state, w);
+  return stateToHexBE(state);
 }
 
 /**
@@ -165,7 +418,46 @@ export function sha256dHex(data) {
  * @returns {string}
  */
 export function sha256dReversedHex(data) {
-  return reverseHexByteOrder(sha256dHex(data));
+  const bytes = toByteView(data);
+  const state = SHA256_STATE;
+  const w = SHA256_W16;
+  const block = SHA256_BLOCK;
+  sha256ResetState(state);
+  const fill = sha256FeedSlice(bytes, 0, bytes.length, state, w, block, 0);
+  sha256Finalize(bytes.length, state, w, block, fill);
+  sha256SecondPassInPlace(state, w);
+  return stateToHexLE(state);
+}
+
+function isAsciiWs(c) {
+  return c === 32 || (c >= 9 && c <= 13);
+}
+
+function bytesToHexSliceReversed(bytes, start, end) {
+  let out = '';
+  for (let i = end - 1; i >= start; i -= 1) {
+    out += BYTE_TO_HEX[bytes[i]];
+  }
+  return out;
+}
+
+function formatHexUint32(val) {
+  return (
+    '0x' +
+    BYTE_TO_HEX[(val >>> 24) & 0xff] +
+    BYTE_TO_HEX[(val >>> 16) & 0xff] +
+    BYTE_TO_HEX[(val >>> 8) & 0xff] +
+    BYTE_TO_HEX[val & 0xff]
+  );
+}
+
+function isNull32Bytes(bytes, offset) {
+  for (let i = 0; i < 32; i += 4) {
+    if ((bytes[offset + i] | bytes[offset + i + 1] | bytes[offset + i + 2] | bytes[offset + i + 3]) !== 0) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**
@@ -180,6 +472,49 @@ export function hexToBytesStrict(hex) {
   if (hex.length > MAX_TX_HEX_CHARS * 2) {
     return { ok: false, errorCode: 'OVERSIZED', error: 'Transaction hex exceeds 256 KiB safety limit.' };
   }
+
+  // Fast path: ASCII hex with optional leading/trailing ASCII whitespace and optional 0x prefix
+  let start = 0;
+  let end = hex.length;
+  while (start < end && isAsciiWs(hex.charCodeAt(start))) start += 1;
+  while (end > start && isAsciiWs(hex.charCodeAt(end - 1))) end -= 1;
+  if (
+    end - start >= 2 &&
+    hex.charCodeAt(start) === 48 &&
+    (hex.charCodeAt(start + 1) === 120 || hex.charCodeAt(start + 1) === 88)
+  ) {
+    start += 2;
+  }
+  const fastLen = end - start;
+  if (fastLen > 0 && fastLen <= MAX_TX_HEX_CHARS && (fastLen & 1) === 0) {
+    const half = fastLen >>> 1;
+    const bytes = new Uint8Array(half);
+    let ok = true;
+    // Valid lowercase hex chars ('0'-'9', 'a'-'f') all have bit 0x20 set; uppercase ('A'-'F') clear it
+    let lowerBits = 0x20;
+    for (let i = 0, p = start; i < half; i += 1, p += 2) {
+      const c1 = hex.charCodeAt(p);
+      const c2 = hex.charCodeAt(p + 1);
+      if ((c1 | c2) >= 128) {
+        ok = false;
+        break;
+      }
+      const n1 = HEX_NIBBLE[c1];
+      const n2 = HEX_NIBBLE[c2];
+      if ((n1 | n2) < 0) {
+        ok = false;
+        break;
+      }
+      lowerBits &= c1 & c2;
+      bytes[i] = (n1 << 4) | n2;
+    }
+    if (ok) {
+      const trimmed = start === 0 && end === hex.length ? hex : hex.slice(start, end);
+      return { ok: true, bytes, normalizedHex: (lowerBits & 0x20) === 0 ? trimmed.toLowerCase() : trimmed };
+    }
+  }
+
+  // Slow path: embedded/Unicode whitespace and exact error classification
   const cleaned = hex.trim().replace(/^0x/i, '').replace(/\s+/g, '');
   if (!cleaned) {
     return { ok: false, errorCode: 'EMPTY', error: 'Transaction hex is empty.' };
@@ -196,8 +531,8 @@ export function hexToBytesStrict(hex) {
   const normalizedHex = cleaned.toLowerCase();
   const len = normalizedHex.length >>> 1;
   const bytes = new Uint8Array(len);
-  for (let i = 0; i < len; i += 1) {
-    bytes[i] = parseInt(normalizedHex.slice(i * 2, i * 2 + 2), 16);
+  for (let i = 0, p = 0; i < len; i += 1, p += 2) {
+    bytes[i] = (HEX_NIBBLE[normalizedHex.charCodeAt(p)] << 4) | HEX_NIBBLE[normalizedHex.charCodeAt(p + 1)];
   }
   return { ok: true, bytes, normalizedHex };
 }
@@ -222,11 +557,191 @@ function readInt32LE(bytes, offset) {
 }
 
 function readUint64LE(bytes, offset) {
-  let val = 0n;
-  for (let i = 0; i < 8; i += 1) {
-    val |= BigInt(bytes[offset + i]) << BigInt(8 * i);
+  const lo = readUint32LE(bytes, offset);
+  const hi = readUint32LE(bytes, offset + 4);
+  return (BigInt(hi) << 32n) | BigInt(lo);
+}
+
+function readCompactSizeFast(bytes, offset) {
+  if (offset < bytes.length) {
+    const prefix = bytes[offset];
+    if (prefix < 0xfd) {
+      return { ok: true, value: prefix, size: 1, canonical: true };
+    }
+    if (prefix === 0xfd && offset + 3 <= bytes.length) {
+      const value = bytes[offset + 1] | (bytes[offset + 2] << 8);
+      if (value >= 0xfd) {
+        return { ok: true, value, size: 3, canonical: true };
+      }
+    } else if (prefix === 0xfe && offset + 5 <= bytes.length) {
+      const value = readUint32LE(bytes, offset + 1);
+      if (value >= 0x10000) {
+        return { ok: true, value, size: 5, canonical: true };
+      }
+    }
   }
-  return val;
+  return readCompactSize(bytes, offset);
+}
+
+/**
+ * Lightweight byte-level Bitcoin Script opcode disassembler for transaction hot paths.
+ * Avoids re-parsing hex strings and decoding UTF-8/hex payloads when only opcodes and
+ * token lengths are needed. Matches onChainArtifact.decodeBitcoinScriptHex token semantics.
+ */
+function disassembleScriptOpsBytes(bytes, start, end) {
+  const ops = [];
+  let offset = start;
+  let truncated = false;
+  let firstKindIsData = false;
+  let firstByteLen = 0;
+  let firstDataOffset = 0;
+  let secondKindIsData = false;
+  let secondByteLen = 0;
+  let thirdKindIsData = false;
+  let thirdByteLen = 0;
+
+  while (offset < end) {
+    const tokenIdx = ops.length;
+    const opcode = bytes[offset];
+    offset += 1;
+
+    if (opcode >= 0x01 && opcode <= 0x4b) {
+      const len = opcode;
+      const available = end - offset;
+      const readLen = len < available ? len : available;
+      if (readLen < len) truncated = true;
+      if (tokenIdx === 0) {
+        firstKindIsData = true;
+        firstByteLen = readLen;
+        firstDataOffset = offset;
+      } else if (tokenIdx === 1) {
+        secondKindIsData = true;
+        secondByteLen = readLen;
+      } else if (tokenIdx === 2) {
+        thirdKindIsData = true;
+        thirdByteLen = readLen;
+      }
+      offset += readLen;
+      ops.push(PUSHBYTES_OPS[len]);
+    } else if (opcode === 0x4c || opcode === 0x4d || opcode === 0x4e) {
+      const sizeBytes = opcode === 0x4c ? 1 : opcode === 0x4d ? 2 : 4;
+      const opName =
+        opcode === 0x4c ? 'OP_PUSHDATA1' : opcode === 0x4d ? 'OP_PUSHDATA2' : 'OP_PUSHDATA4';
+      if (offset + sizeBytes > end) {
+        truncated = true;
+        if (tokenIdx === 0) {
+          firstKindIsData = true;
+          firstByteLen = 0;
+          firstDataOffset = offset;
+        } else if (tokenIdx === 1) {
+          secondKindIsData = true;
+          secondByteLen = 0;
+        } else if (tokenIdx === 2) {
+          thirdKindIsData = true;
+          thirdByteLen = 0;
+        }
+        ops.push(opName);
+        break;
+      }
+      let len = 0;
+      for (let i = 0; i < sizeBytes; i += 1) {
+        len += bytes[offset + i] * 256 ** i;
+      }
+      offset += sizeBytes;
+      const available = end - offset;
+      const readLen = len < available ? len : available;
+      if (readLen < len) truncated = true;
+      if (tokenIdx === 0) {
+        firstKindIsData = true;
+        firstByteLen = readLen;
+        firstDataOffset = offset;
+      } else if (tokenIdx === 1) {
+        secondKindIsData = true;
+        secondByteLen = readLen;
+      } else if (tokenIdx === 2) {
+        thirdKindIsData = true;
+        thirdByteLen = readLen;
+      }
+      offset += readLen;
+      ops.push(opName);
+    } else {
+      ops.push(SCRIPT_OPCODES[opcode] || UNKNOWN_OPS[opcode]);
+    }
+  }
+
+  return {
+    ops,
+    truncated,
+    firstKindIsData,
+    firstByteLen,
+    firstDataOffset,
+    secondKindIsData,
+    secondByteLen,
+    thirdKindIsData,
+    thirdByteLen,
+  };
+}
+
+function classifyScriptPubKeyBytes(dis) {
+  const { ops, truncated } = dis;
+  const len = ops.length;
+  if (len === 0) return 'CUSTOM';
+  if (ops[0] === 'OP_RETURN') return 'OP_RETURN';
+  if (truncated) return 'CUSTOM';
+  if (
+    len === 5 &&
+    ops[0] === 'OP_DUP' &&
+    ops[1] === 'OP_HASH160' &&
+    dis.thirdKindIsData &&
+    ops[2] === 'OP_PUSHBYTES_20' &&
+    dis.thirdByteLen === 20 &&
+    ops[3] === 'OP_EQUALVERIFY' &&
+    ops[4] === 'OP_CHECKSIG'
+  ) {
+    return 'P2PKH';
+  }
+  if (
+    len === 3 &&
+    ops[0] === 'OP_HASH160' &&
+    dis.secondKindIsData &&
+    ops[1] === 'OP_PUSHBYTES_20' &&
+    dis.secondByteLen === 20 &&
+    ops[2] === 'OP_EQUAL'
+  ) {
+    return 'P2SH';
+  }
+  if (len === 2 && ops[0] === 'OP_0' && dis.secondKindIsData) {
+    if (ops[1] === 'OP_PUSHBYTES_20' && dis.secondByteLen === 20) return 'P2WPKH';
+    if (ops[1] === 'OP_PUSHBYTES_32' && dis.secondByteLen === 32) return 'P2WSH';
+  }
+  if (
+    len === 2 &&
+    ops[0] === 'OP_1' &&
+    dis.secondKindIsData &&
+    ops[1] === 'OP_PUSHBYTES_32' &&
+    dis.secondByteLen === 32
+  ) {
+    return 'P2TR';
+  }
+  if (
+    len === 2 &&
+    dis.firstKindIsData &&
+    (dis.firstByteLen === 65 || dis.firstByteLen === 33) &&
+    ops[1] === 'OP_CHECKSIG'
+  ) {
+    return 'P2PK';
+  }
+  return 'CUSTOM';
+}
+
+function hasOrdMarkerBytes(bytes, start, end) {
+  const limit = end - 2;
+  for (let i = start; i < limit; i += 1) {
+    if (bytes[i] === 0x6f && bytes[i + 1] === 0x72 && bytes[i + 2] === 0x64) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -470,22 +985,6 @@ export function decodeOrdinalsEnvelopeHex(scriptHex) {
   return null;
 }
 
-function classifyScriptPubKey(spkHex, disassembled) {
-  if (!disassembled.ok) return 'UNKNOWN';
-  if (disassembled.scriptType !== 'CUSTOM') return disassembled.scriptType;
-  const { tokens, truncated } = disassembled;
-  if (
-    !truncated &&
-    tokens.length === 2 &&
-    tokens[0].kind === 'data' &&
-    (tokens[0].byteLength === 65 || tokens[0].byteLength === 33) &&
-    tokens[1].op === 'OP_CHECKSIG'
-  ) {
-    return 'P2PK';
-  }
-  return 'CUSTOM';
-}
-
 function describeLocktime(locktime) {
   if (locktime === 0) {
     return {
@@ -507,8 +1006,7 @@ function describeLocktime(locktime) {
   };
 }
 
-function describeSequence(seq) {
-  const hex = `0x${seq.toString(16).padStart(8, '0')}`;
+function describeSequence(seq, hex) {
   if (seq === 0xffffffff) {
     return {
       zh: `${hex}（最终确定，禁用 RBF 与 nLockTime）`,
@@ -561,11 +1059,9 @@ export function parseBitcoinTransactionHex(rawHex) {
   const pushSeg = (spec) => {
     const { start, end } = spec;
     if (end <= start || start < 0 || end > totalBytes) return;
-    segments.push({
-      ...spec,
-      byteLength: end - start,
-      hex: normalizedHex.slice(start * 2, end * 2),
-    });
+    spec.byteLength = end - start;
+    spec.hex = normalizedHex.slice(start * 2, end * 2);
+    segments.push(spec);
   };
 
   // 1. Version (4 bytes LE int32)
@@ -623,7 +1119,7 @@ export function parseBitcoinTransactionHex(rawHex) {
   const nonWitnessBodyStart = offset;
 
   // 3. vin_count (CompactSize varint)
-  const vinCountRes = readCompactSize(bytes, offset);
+  const vinCountRes = readCompactSizeFast(bytes, offset);
   if (!vinCountRes.ok || !vinCountRes.canonical) {
     return {
       ok: false,
@@ -670,7 +1166,7 @@ export function parseBitcoinTransactionHex(rawHex) {
     const prevTxidStart = offset;
     const prevTxidEnd = offset + 32;
     const prevTxidLE = normalizedHex.slice(prevTxidStart * 2, prevTxidEnd * 2);
-    const prevTxidBE = reverseHexByteOrder(prevTxidLE);
+    const prevTxidBE = bytesToHexSliceReversed(bytes, prevTxidStart, prevTxidEnd);
     offset = prevTxidEnd;
 
     const prevVoutStart = offset;
@@ -678,8 +1174,9 @@ export function parseBitcoinTransactionHex(rawHex) {
     const prevVout = readUint32LE(bytes, prevVoutStart);
     offset = prevVoutEnd;
 
-    const inputIsCoinbase = vinCount === 1 && i === 0 && prevTxidLE === NULL_TXID_HEX && prevVout === 0xffffffff;
-    if (prevTxidLE === NULL_TXID_HEX && !inputIsCoinbase) {
+    const isNullPrevout = isNull32Bytes(bytes, prevTxidStart);
+    const inputIsCoinbase = vinCount === 1 && i === 0 && isNullPrevout && prevVout === 0xffffffff;
+    if (isNullPrevout && !inputIsCoinbase) {
       return {
         ok: false,
         errorCode: 'INVALID_NULL_PREVOUT',
@@ -713,7 +1210,7 @@ export function parseBitcoinTransactionHex(rawHex) {
       decoded: {
         txidLE: prevTxidLE,
         txidBE: prevTxidBE,
-        isNullOutpoint: prevTxidLE === NULL_TXID_HEX,
+        isNullOutpoint: isNullPrevout,
       },
     });
 
@@ -741,7 +1238,7 @@ export function parseBitcoinTransactionHex(rawHex) {
     });
 
     // scriptSig length varint
-    const scriptLenRes = readCompactSize(bytes, offset);
+    const scriptLenRes = readCompactSizeFast(bytes, offset);
     if (!scriptLenRes.ok || !scriptLenRes.canonical) {
       return {
         ok: false,
@@ -832,17 +1329,18 @@ export function parseBitcoinTransactionHex(rawHex) {
           decoded: scriptMeta,
         });
       } else {
-        const dis = decodeBitcoinScriptHex(scriptHex);
+        const dis = disassembleScriptOpsBytes(bytes, scriptStart, scriptEnd);
         const isNestedP2wpkh =
-          dis.ok &&
-          dis.tokens.length === 1 &&
-          dis.tokens[0].kind === 'data' &&
-          dis.tokens[0].byteLength === 22 &&
-          dis.tokens[0].hex.startsWith('0014');
+          dis.ops.length === 1 &&
+          dis.firstKindIsData &&
+          dis.firstByteLen === 22 &&
+          dis.firstDataOffset + 2 <= scriptEnd &&
+          bytes[dis.firstDataOffset] === 0x00 &&
+          bytes[dis.firstDataOffset + 1] === 0x14;
         scriptMeta = {
           kind: isNestedP2wpkh ? 'P2SH-P2WPKH' : 'legacy-scriptsig',
-          tokenCount: dis.ok ? dis.tokens.length : 0,
-          ops: dis.ok ? dis.tokens.map((t) => t.op) : [],
+          tokenCount: dis.ops.length,
+          ops: dis.ops,
           isNestedP2wpkh,
         };
         pushSeg({
@@ -857,7 +1355,7 @@ export function parseBitcoinTransactionHex(rawHex) {
             : { zh: `输入 #${i} · 解锁脚本 (scriptSig)`, en: `Input #${i} · Unlocking Script (scriptSig)` },
           summary: isNestedP2wpkh
             ? { zh: 'OP_0 + 20 字节公钥哈希（签名位于尾部 Witness）', en: 'OP_0 + 20-byte pubkey hash (sig lives in Witness)' }
-            : { zh: `${scriptLen} 字节（含 DER 签名${dis.ok && dis.tokens.length >= 2 ? ' + 公钥' : ''}）`, en: `${scriptLen} bytes (DER signature${dis.ok && dis.tokens.length >= 2 ? ' + pubkey' : ''})` },
+            : { zh: `${scriptLen} 字节（含 DER 签名${dis.ops.length >= 2 ? ' + 公钥' : ''}）`, en: `${scriptLen} bytes (DER signature${dis.ops.length >= 2 ? ' + pubkey' : ''})` },
           detail: isNestedP2wpkh
             ? {
                 zh: '2017 年 SegWit 激活初期的兼容封装：scriptSig 仅推送 22 字节嵌套见证程序（0014 + hash160），真实 ECDSA 签名和公钥放在尾部 Witness 栈中，让旧钱包也能向其转账。',
@@ -883,7 +1381,8 @@ export function parseBitcoinTransactionHex(rawHex) {
     const seqStart = offset;
     const seqEnd = offset + 4;
     const sequence = readUint32LE(bytes, seqStart);
-    const seqDesc = describeSequence(sequence);
+    const seqHex = formatHexUint32(sequence);
+    const seqDesc = describeSequence(sequence, seqHex);
     offset = seqEnd;
 
     pushSeg({
@@ -899,7 +1398,7 @@ export function parseBitcoinTransactionHex(rawHex) {
         zh: '4 字节小端序字段，原用于交易替换，如今控制 nLockTime 生效、BIP125 手续费替换（RBF）与 BIP68 相对时间锁。',
         en: '4-byte little-endian field controlling nLockTime activation, BIP125 Replace-By-Fee (RBF), and BIP68 relative timelocks.',
       },
-      decoded: { sequence, hex: `0x${sequence.toString(16).padStart(8, '0')}` },
+      decoded: { sequence, hex: seqHex },
     });
 
     inputs.push({
@@ -916,7 +1415,7 @@ export function parseBitcoinTransactionHex(rawHex) {
   }
 
   // 5. vout_count (CompactSize varint)
-  const voutCountRes = readCompactSize(bytes, offset);
+  const voutCountRes = readCompactSizeFast(bytes, offset);
   if (!voutCountRes.ok || !voutCountRes.canonical) {
     return {
       ok: false,
@@ -1001,7 +1500,7 @@ export function parseBitcoinTransactionHex(rawHex) {
     });
 
     // scriptPubKey length varint
-    const spkLenRes = readCompactSize(bytes, offset);
+    const spkLenRes = readCompactSizeFast(bytes, offset);
     if (!spkLenRes.ok || !spkLenRes.canonical) {
       return {
         ok: false,
@@ -1043,15 +1542,18 @@ export function parseBitcoinTransactionHex(rawHex) {
     const spkHex = normalizedHex.slice(spkStart * 2, spkEnd * 2);
     offset = spkEnd;
 
-    const dis = spkLen > 0 ? decodeBitcoinScriptHex(spkHex) : { ok: false, scriptType: 'EMPTY', tokens: [], extractedTexts: [] };
-    const scriptType = classifyScriptPubKey(spkHex, dis);
+    const spkDis = spkLen > 0 ? disassembleScriptOpsBytes(bytes, spkStart, spkEnd) : null;
+    const scriptType = spkDis ? classifyScriptPubKeyBytes(spkDis) : 'UNKNOWN';
 
     let outputOpReturnText = null;
     let outputRunestone = null;
 
     if (spkLen > 0) {
       if (scriptType === 'OP_RETURN') {
-        outputRunestone = decodeRunestoneScriptHex(spkHex);
+        const dis = decodeBitcoinScriptHex(spkHex);
+        if (spkLen >= 3 && bytes[spkStart] === 0x6a && bytes[spkStart + 1] === 0x5d) {
+          outputRunestone = decodeRunestoneScriptHex(spkHex);
+        }
         if (outputRunestone) {
           runestone = outputRunestone;
         } else {
@@ -1097,7 +1599,7 @@ export function parseBitcoinTransactionHex(rawHex) {
             scriptType,
             utf8Text: outputOpReturnText,
             runestone: outputRunestone,
-            ops: dis.tokens.map((t) => t.op),
+            ops: spkDis.ops,
           },
         });
       } else {
@@ -1141,13 +1643,13 @@ export function parseBitcoinTransactionHex(rawHex) {
           end: spkEnd,
           label: { zh: `输出 #${o} · 锁定脚本 (${scriptType})`, en: `Output #${o} · Locking Script (${scriptType})` },
           summary: {
-            zh: `${scriptType} · ${dis.tokens.map((t) => t.op).join(' ')}`,
-            en: `${scriptType} · ${dis.tokens.map((t) => t.op).join(' ')}`,
+            zh: `${scriptType} · ${spkDis.ops.join(' ')}`,
+            en: `${scriptType} · ${spkDis.ops.join(' ')}`,
           },
           detail: Object.hasOwn(typeDescMap, scriptType) ? typeDescMap[scriptType] : typeDescMap.CUSTOM,
           decoded: {
             scriptType,
-            ops: dis.tokens.map((t) => t.op),
+            ops: spkDis.ops,
           },
         });
       }
@@ -1169,7 +1671,7 @@ export function parseBitcoinTransactionHex(rawHex) {
   // 7. Witness Stacks (BIP144, only if isSegWit)
   if (isSegWit) {
     for (let i = 0; i < vinCount; i += 1) {
-      const itemCountRes = readCompactSize(bytes, offset);
+      const itemCountRes = readCompactSizeFast(bytes, offset);
       if (!itemCountRes.ok || !itemCountRes.canonical) {
         return {
           ok: false,
@@ -1203,7 +1705,7 @@ export function parseBitcoinTransactionHex(rawHex) {
       offset += itemCountRes.size;
 
       for (let w = 0; w < itemCount; w += 1) {
-        const itemLenRes = readCompactSize(bytes, offset);
+        const itemLenRes = readCompactSizeFast(bytes, offset);
         if (!itemLenRes.ok || !itemLenRes.canonical) {
           return {
             ok: false,
@@ -1248,7 +1750,9 @@ export function parseBitcoinTransactionHex(rawHex) {
         inputs[i].witness.push(itemHex);
 
         if (itemLen > 0) {
-          const ordEnv = decodeOrdinalsEnvelopeHex(itemHex);
+          const ordEnv = hasOrdMarkerBytes(bytes, itemStart, itemEnd)
+            ? decodeOrdinalsEnvelopeHex(itemHex)
+            : null;
           if (ordEnv && !ordinalsEnvelope) {
             ordinalsEnvelope = ordEnv;
           }
@@ -1441,11 +1945,15 @@ export function parseBitcoinTransactionHex(rawHex) {
   if (isSegWit) {
     const bodyLen = nonWitnessBodyEnd - nonWitnessBodyStart;
     baseSize = 4 + bodyLen + 4;
-    const stripped = new Uint8Array(baseSize);
-    stripped.set(bytes.subarray(0, 4), 0);
-    stripped.set(bytes.subarray(nonWitnessBodyStart, nonWitnessBodyEnd), 4);
-    stripped.set(bytes.subarray(locktimeStart, locktimeEnd), 4 + bodyLen);
-    txid = sha256dReversedHex(stripped);
+    txid = sha256dReversedHexFromSlices(
+      bytes,
+      0,
+      4,
+      nonWitnessBodyStart,
+      nonWitnessBodyEnd,
+      locktimeStart,
+      locktimeEnd
+    );
   }
 
   const weight = baseSize * 3 + totalBytes;

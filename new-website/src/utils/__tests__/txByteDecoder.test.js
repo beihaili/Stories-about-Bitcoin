@@ -85,6 +85,60 @@ describe('txByteDecoder — SHA-256d, 7 Classic Mainnet Artifacts, and Malformed
         expect(sha256dReversedHex(parsedBytes.bytes)).toBe(artifact.expectedWtxid);
         expect(sha256dHex(parsedBytes.bytes).length).toBe(64);
       }
+
+      // Extended padding boundaries, subarray views, and Int8Array parity
+      for (const len of [1, 31, 32, 54, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129]) {
+        const buf = new Uint8Array(len + 7);
+        for (let i = 0; i < buf.length; i += 1) buf[i] = (i * 73 + 19) & 0xff;
+        const sub = buf.subarray(3, 3 + len);
+        expect(Buffer.from(sha256Bytes(sub)).toString('hex')).toBe(nodeSha256(sub).toString('hex'));
+        expect(sha256dHex(sub)).toBe(nodeSha256(nodeSha256(sub)).toString('hex'));
+        expect(sha256dReversedHex(sub)).toBe(nodeSha256dReversed(sub));
+      }
+      const signed = new Int8Array([-128, -1, 0, 1, 127]);
+      const signedView = new Uint8Array(signed.buffer, signed.byteOffset, signed.byteLength);
+      expect(Buffer.from(sha256Bytes(signed)).toString('hex')).toBe(nodeSha256(signedView).toString('hex'));
+      expect(() => sha256Bytes(new DataView(new ArrayBuffer(4)))).toThrow(TypeError);
+    });
+
+    it('preserves 100% bit-exact serialized output SHA-256 parity across all 7 canonical artifacts and hex fast paths', () => {
+      const goldenSerializedSha256 = {
+        'genesis-coinbase': 'fab122e5193fc799fa24d51064d6c1eabab92be5b3483db63c4daa9ed6148c59',
+        'block-170-hal-finney': 'b759cba14c3b362b7f41d822f3a4339c0b2a9575fdd575e3cf0f472eaf7c7b0f',
+        'pizza-10000-btc': 'ef59199f918fdca1a6f56e8ed556c2ffc87f396bef337dbf4a6ca845cc4d5b06',
+        'segwit-activation': '6d015592b6d2e8c0f6e4b46bc79308fbf3874b44dd57360a0acc64fd3a4e7ae9',
+        'taproot-schnorr': '0e7d851d7eb7f5321b0501c6f9b673b981b6193ccccbada64829084892249b88',
+        'op-return-666666': 'f482eb575f17ebbddf36555b250e7d3aee782bb661f8ee4f9fde4683c44b65a1',
+        'runes-ordinals-840000': 'e704ed10ee221a7b9d64c3478947d60a453bfc888b17613e7c5bb6ad3db6dc18',
+      };
+      const goldenSha256dHex = {
+        'genesis-coinbase': '3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a',
+        'block-170-hal-finney': '169e1e83e930853391bc6f35f605c6754cfead57cf8387639d3b4096c54f18f4',
+        'pizza-10000-btc': '8dd4f5fbd5e980fc02f35c6ce145935b11e284605bf599a13c6d415db55d07a1',
+        'segwit-activation': 'ed5d7da30051f1c83d2e01248a5d34b47d8178238d5a84abeb3b7ef921d81761',
+        'taproot-schnorr': '4df79583b49560f00ebb48ea79a771e7f0d29ea78759a6b2df0a27544cdc2faf',
+        'op-return-666666': '85d2a1043dcad02ff10d89fc687e1beb98c86dbae9e62cd402a8d4c9a33f062b',
+        'runes-ordinals-840000': 'dd5f539c03dcdb511187aeacef3169aff8d8d0a105e4a0ef0bcb467c11932879',
+      };
+      const stableStringify = (val) =>
+        JSON.stringify(val, (_, v) => (typeof v === 'bigint' ? `__BIGINT__${v.toString()}` : v));
+
+      for (const artifact of CANONICAL_ARTIFACTS) {
+        const res = parseBitcoinTransactionHex(artifact.rawHex);
+        const parsedHash = createHash('sha256').update(stableStringify(res)).digest('hex');
+        expect(parsedHash, `${artifact.id} serialized SHA-256`).toBe(goldenSerializedSha256[artifact.id]);
+        const rawBytes = hexToBytesStrict(artifact.rawHex).bytes;
+        expect(sha256dHex(rawBytes), `${artifact.id} sha256dHex`).toBe(goldenSha256dHex[artifact.id]);
+      }
+
+      // hexToBytesStrict fast-path vs slow-path parity
+      expect(hexToBytesStrict('  0X0aBc12  ')).toMatchObject({ ok: true, normalizedHex: '0abc12' });
+      expect(Array.from(hexToBytesStrict('  0X0aBc12  ').bytes)).toEqual([0x0a, 0xbc, 0x12]);
+      expect(hexToBytesStrict('0x 0a bc')).toMatchObject({ ok: true, normalizedHex: '0abc' });
+      expect(hexToBytesStrict('00\u000011')).toMatchObject({ ok: false, errorCode: 'ODD_LENGTH' });
+      expect(hexToBytesStrict('00\u0000\u000011')).toMatchObject({ ok: false, errorCode: 'NON_HEX' });
+      expect(hexToBytesStrict('0x' + 'aa'.repeat(262144)).ok).toBe(true);
+      expect(hexToBytesStrict('aa'.repeat(262145))).toMatchObject({ ok: false, errorCode: 'OVERSIZED' });
     });
   });
 
