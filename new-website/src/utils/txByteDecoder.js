@@ -18,6 +18,9 @@ const MAX_TX_HEX_CHARS = 524288; // 256 KiB cap matching onChainArtifact.js
 const MAX_IO_COUNT = 50000;
 const MAX_WITNESS_ITEMS = 10000;
 const MAX_RUNE_LEB128_STEPS = 19; // uint128 max requires at most 19 LEB128 bytes
+const MAX_UINT128 = (1n << 128n) - 1n;
+const MAX_RUNE_DIVISIBILITY = 38n;
+const MAX_MONEY_SATS = 2_100_000_000_000_000n; // 21,000,000 BTC in satoshis
 const NULL_TXID_HEX = '0'.repeat(64);
 const HEX_CLEAN_RE = /^[0-9a-fA-F]+$/;
 
@@ -318,29 +321,36 @@ export function decodeRunestoneScriptHex(scriptHex) {
       }
       shift += 7n;
     }
-    if (!terminated) return null;
+    if (!terminated || val > MAX_UINT128) return null;
     ints.push(val);
   }
 
   // Parse tag-value fields until body tag 0 or end
-  const fields = {};
+  const fields = Object.create(null);
   let idx = 0;
   while (idx < ints.length) {
     const tag = ints[idx];
     idx += 1;
     if (tag === 0n) break; // Edicts body follows
-    if (idx >= ints.length) break;
+    if (idx >= ints.length) return null; // Truncated tag without value (cenotaph)
     const val = ints[idx];
     idx += 1;
-    if (!fields[tag.toString()]) fields[tag.toString()] = [];
-    fields[tag.toString()].push(val);
+    const key = tag.toString();
+    if (!fields[key]) fields[key] = [];
+    fields[key].push(val);
   }
 
   const flags = fields['2']?.[0] ?? 0n;
   const runeInt = fields['4']?.[0] ?? null;
   const spacers = fields['3']?.[0] ?? 0n;
-  const divisibility = fields['1']?.[0] != null ? Number(fields['1'][0]) : 0;
-  const symbolCp = fields['5']?.[0] != null ? Number(fields['5'][0]) : null;
+  const rawDivisibility = fields['1']?.[0] ?? null;
+  if (rawDivisibility !== null && rawDivisibility > MAX_RUNE_DIVISIBILITY) {
+    return null;
+  }
+  const divisibility = rawDivisibility !== null ? Number(rawDivisibility) : 0;
+  const rawSymbol = fields['5']?.[0] ?? null;
+  const symbolCp =
+    rawSymbol !== null && rawSymbol <= 0x10ffffn ? Number(rawSymbol) : null;
   const premine = fields['6']?.[0] ?? null;
   const cap = fields['8']?.[0] ?? null;
   const amount = fields['10']?.[0] ?? null;
@@ -362,7 +372,8 @@ export function decodeRunestoneScriptHex(scriptHex) {
     symbol,
     symbolCodePoint: symbolCp !== null ? `U+${symbolCp.toString(16).toUpperCase().padStart(4, '0')}` : null,
     divisibility,
-    flags: Number(flags),
+    flags: Number(flags & 0xffffffffn),
+    flagsBinary: flags.toString(2),
     isEtching: (flags & 1n) === 1n,
     hasTerms: (flags & 2n) === 2n,
     isTurbo: (flags & 4n) === 4n,
@@ -380,24 +391,37 @@ export function decodeRunestoneScriptHex(scriptHex) {
  */
 export function decodeOrdinalsEnvelopeHex(scriptHex) {
   const script = decodeBitcoinScriptHex(scriptHex);
-  if (!script.ok || !Array.isArray(script.tokens)) return null;
+  if (!script.ok || script.truncated || !Array.isArray(script.tokens)) return null;
   const { tokens } = script;
+  if (tokens.length < 4) return null;
 
-  for (let i = 0; i <= tokens.length - 3; i += 1) {
+  // Precompute matching OP_ENDIF positions in a single O(N) pass to guard against nested/unbalanced OP_IF DoS
+  const matchEnd = new Int32Array(tokens.length).fill(-1);
+  const ifStack = [];
+  let hasEndIf = false;
+  for (let idx = 0; idx < tokens.length; idx += 1) {
+    const op = tokens[idx].op;
+    if (op === 'OP_IF' || op === 'OP_NOTIF') {
+      ifStack.push(idx);
+    } else if (op === 'OP_ELSE') {
+      if (ifStack.length === 0) return null;
+    } else if (op === 'OP_ENDIF') {
+      if (ifStack.length === 0) return null;
+      matchEnd[ifStack.pop()] = idx;
+      hasEndIf = true;
+    }
+  }
+  if (!hasEndIf || ifStack.length !== 0) return null;
+
+  for (let i = 0; i <= tokens.length - 4; i += 1) {
     if (
       tokens[i].op === 'OP_0' &&
       tokens[i + 1].op === 'OP_IF' &&
       tokens[i + 2].kind === 'data' &&
       tokens[i + 2].hex === '6f7264' // ASCII "ord"
     ) {
-      let endIdx = -1;
-      for (let j = i + 3; j < tokens.length; j += 1) {
-        if (tokens[j].op === 'OP_ENDIF') {
-          endIdx = j;
-          break;
-        }
-      }
-      if (endIdx === -1) return null;
+      const endIdx = matchEnd[i + 1];
+      if (endIdx === -1) continue;
 
       const inner = tokens.slice(i + 3, endIdx);
       const tags = [];
@@ -655,6 +679,13 @@ export function parseBitcoinTransactionHex(rawHex) {
     offset = prevVoutEnd;
 
     const inputIsCoinbase = vinCount === 1 && i === 0 && prevTxidLE === NULL_TXID_HEX && prevVout === 0xffffffff;
+    if (prevTxidLE === NULL_TXID_HEX && !inputIsCoinbase) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_NULL_PREVOUT',
+        error: `Non-coinbase input #${i} cannot reference an all-zero prevout TxID.`,
+      };
+    }
     if (inputIsCoinbase) isCoinbase = true;
 
     pushSeg({
@@ -719,6 +750,13 @@ export function parseBitcoinTransactionHex(rawHex) {
       };
     }
     const scriptLen = Number(scriptLenRes.value);
+    if (inputIsCoinbase && (scriptLen < 2 || scriptLen > 100)) {
+      return {
+        ok: false,
+        errorCode: 'INVALID_COINBASE_SCRIPTSIG_LEN',
+        error: `Coinbase scriptSig length must be 2–100 bytes (got ${scriptLen}).`,
+      };
+    }
     const scriptLenStart = offset;
     const scriptLenEnd = offset + scriptLenRes.size;
     offset = scriptLenEnd;
@@ -926,6 +964,13 @@ export function parseBitcoinTransactionHex(rawHex) {
     const valEnd = offset + 8;
     const sats = readUint64LE(bytes, valStart);
     totalOutputSats += sats;
+    if (sats > MAX_MONEY_SATS || totalOutputSats > MAX_MONEY_SATS) {
+      return {
+        ok: false,
+        errorCode: 'OUTPUT_VALUE_OUT_OF_RANGE',
+        error: `Output #${o} / total value (${totalOutputSats.toString()} sats) exceeds 21,000,000 BTC money range.`,
+      };
+    }
     const btcStr = formatSatoshisToBtc(sats);
     const satsStr = formatSatsNumber(sats);
     offset = valEnd;
@@ -1099,7 +1144,7 @@ export function parseBitcoinTransactionHex(rawHex) {
             zh: `${scriptType} · ${dis.tokens.map((t) => t.op).join(' ')}`,
             en: `${scriptType} · ${dis.tokens.map((t) => t.op).join(' ')}`,
           },
-          detail: typeDescMap[scriptType] || typeDescMap.CUSTOM,
+          detail: Object.hasOwn(typeDescMap, scriptType) ? typeDescMap[scriptType] : typeDescMap.CUSTOM,
           decoded: {
             scriptType,
             ops: dis.tokens.map((t) => t.op),
@@ -1358,6 +1403,35 @@ export function parseBitcoinTransactionHex(rawHex) {
     },
     decoded: { locktime },
   });
+
+  if (isSegWit && !inputs.some((inp) => inp.witness.length > 0)) {
+    return {
+      ok: false,
+      errorCode: 'EMPTY_SEGWIT_WITNESS',
+      error: 'SegWit transaction declares marker/flag 0x00 0x01 with no witness stack items.',
+    };
+  }
+
+  // Runtime invariant: segments must partition [0, totalBytes) with zero gaps or overlaps
+  let expectedStart = 0;
+  for (let sIdx = 0; sIdx < segments.length; sIdx += 1) {
+    const seg = segments[sIdx];
+    if (seg.start !== expectedStart || seg.end <= seg.start) {
+      return {
+        ok: false,
+        errorCode: 'SEGMENT_CONTINUITY_ERROR',
+        error: `Internal byte-segment continuity failure at byte ${expectedStart}.`,
+      };
+    }
+    expectedStart = seg.end;
+  }
+  if (expectedStart !== totalBytes) {
+    return {
+      ok: false,
+      errorCode: 'SEGMENT_CONTINUITY_ERROR',
+      error: `Internal byte-segment coverage mismatch: expected ${totalBytes}, got ${expectedStart}.`,
+    };
+  }
 
   // 9. Compute canonical wTxID & TxID via live SHA-256d
   const wtxid = sha256dReversedHex(bytes);

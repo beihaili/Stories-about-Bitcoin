@@ -323,6 +323,145 @@ describe('txByteDecoder — SHA-256d, 7 Classic Mainnet Artifacts, and Malformed
       expect(hasForbiddenDisplayCodePoint(env.bodyText)).toBe(false);
     });
 
+    it('enforces Round 2 Bitcoin wire, SegWit, Runes 128-bit, and Ordinals DoS/nested-IF invariants', () => {
+      // 1. Non-minimal CompactSize rejections across every wire position + odd-length hex errorCode
+      const halArtifact = CANONICAL_ARTIFACTS.find((a) => a.id === 'block-170-hal-finney');
+      const txNonMinVinCount = `${halArtifact.rawHex.slice(0, 8)}fd0100${halArtifact.rawHex.slice(10)}`;
+      expect(parseBitcoinTransactionHex(txNonMinVinCount)).toMatchObject({ ok: false, errorCode: 'INVALID_VIN_COUNT' });
+
+      expect(hexToBytesStrict('abc')).toMatchObject({ ok: false, errorCode: 'ODD_LENGTH' });
+      expect(parseBitcoinTransactionHex(`${halArtifact.rawHex}a`)).toMatchObject({ ok: false, errorCode: 'ODD_LENGTH' });
+
+      const txNonMinScriptSig = [
+        '01000000', '01', '11'.repeat(32), '00000000', 'fd0000', 'ffffffff',
+        '01', '0100000000000000', '00', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(txNonMinScriptSig)).toMatchObject({ ok: false, errorCode: 'INVALID_SCRIPTSIG_LEN' });
+
+      const txNonMinVoutCount = [
+        '01000000', '01', '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        'fd0100', '0100000000000000', '00', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(txNonMinVoutCount)).toMatchObject({ ok: false, errorCode: 'INVALID_VOUT_COUNT' });
+
+      const txNonMinSpkLen = [
+        '01000000', '01', '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        '01', '0100000000000000', 'fd0000', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(txNonMinSpkLen)).toMatchObject({ ok: false, errorCode: 'INVALID_SPK_LEN' });
+
+      const txNonMinWitCount = [
+        '01000000', '0001', '01', '11'.repeat(32), '00000000', '00', 'ffffffff',
+        '01', '0100000000000000', '00', 'fd0100', '01', '51', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(txNonMinWitCount)).toMatchObject({ ok: false, errorCode: 'INVALID_WITNESS_COUNT' });
+
+      const txNonMinWitItemLen = [
+        '01000000', '0001', '01', '11'.repeat(32), '00000000', '00', 'ffffffff',
+        '01', '0100000000000000', '00', '01', 'fd0100', '51', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(txNonMinWitItemLen)).toMatchObject({ ok: false, errorCode: 'INVALID_WITNESS_ITEM_LEN' });
+
+      // 2. Witness-without-marker/flag must fail with TRAILING_BYTES
+      const segwitArtifact = CANONICAL_ARTIFACTS.find((a) => a.id === 'segwit-activation');
+      const strippedMarkerFlag = segwitArtifact.rawHex.slice(0, 8) + segwitArtifact.rawHex.slice(12);
+      expect(parseBitcoinTransactionHex(strippedMarkerFlag)).toMatchObject({ ok: false, errorCode: 'TRAILING_BYTES' });
+
+      // 3. SegWit marker/flag 00 01 with ALL-empty witnesses must fail, while mixed (one empty, one populated) succeeds
+      const emptySegWit = [
+        '01000000', '0001', '01', '11'.repeat(32), '00000000', '00', 'ffffffff',
+        '01', '0100000000000000', '00', '00', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(emptySegWit)).toMatchObject({ ok: false, errorCode: 'EMPTY_SEGWIT_WITNESS' });
+
+      const mixedSegWit = [
+        '01000000', '0001', '02',
+        '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        '22'.repeat(32), '01000000', '00', 'ffffffff',
+        '01', '0100000000000000', '00',
+        '00', '01', '01', 'aa', '00000000',
+      ].join('');
+      const mixedRes = parseBitcoinTransactionHex(mixedSegWit);
+      expect(mixedRes.ok).toBe(true);
+      expect(mixedRes.isSegWit).toBe(true);
+      expect(mixedRes.txid).not.toBe(mixedRes.wtxid);
+      expect(mixedRes.inputs[0].witness).toEqual([]);
+      expect(mixedRes.inputs[1].witness).toEqual(['aa']);
+
+      // Explicit non-witness SHA-256d check: stripping marker/flag + witness reproduces txid
+      const mixedNonWitHex = [
+        '01000000', '02',
+        '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        '22'.repeat(32), '01000000', '00', 'ffffffff',
+        '01', '0100000000000000', '00', '00000000',
+      ].join('');
+      expect(mixedRes.txid).toBe(nodeSha256dReversed(Buffer.from(mixedNonWitHex, 'hex')));
+
+      // 4. Output satoshi MoneyRange (0..21,000,000 BTC) & non-coinbase null prevout & coinbase scriptSig 2..100B
+      const maxMoneyLE = '0040075af0750700'; // 2,100,000,000,000,000 sats = 21,000,000 BTC
+      const overMaxMoneyLE = '0140075af0750700'; // +1 sat over 21M BTC
+      const negInt64LE = 'ffffffffffffffff';
+      const mkSimpleTx = (valHex) =>
+        ['01000000', '01', '11'.repeat(32), '00000000', '01', '51', 'ffffffff', '01', valHex, '00', '00000000'].join('');
+      expect(parseBitcoinTransactionHex(mkSimpleTx(maxMoneyLE)).ok).toBe(true);
+      expect(parseBitcoinTransactionHex(mkSimpleTx(overMaxMoneyLE))).toMatchObject({ ok: false, errorCode: 'OUTPUT_VALUE_OUT_OF_RANGE' });
+      expect(parseBitcoinTransactionHex(mkSimpleTx(negInt64LE))).toMatchObject({ ok: false, errorCode: 'OUTPUT_VALUE_OUT_OF_RANGE' });
+
+      const sumOverflowTx = [
+        '01000000', '01', '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        '02', maxMoneyLE, '00', '0100000000000000', '00', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(sumOverflowTx)).toMatchObject({ ok: false, errorCode: 'OUTPUT_VALUE_OUT_OF_RANGE' });
+
+      const nullPrevNonCb = ['01000000', '01', '00'.repeat(32), '00000000', '02', '5151', 'ffffffff', '01', '0100000000000000', '00', '00000000'].join('');
+      expect(parseBitcoinTransactionHex(nullPrevNonCb)).toMatchObject({ ok: false, errorCode: 'INVALID_NULL_PREVOUT' });
+
+      const nullPrevMultiIn = [
+        '01000000', '02',
+        '00'.repeat(32), 'ffffffff', '02', '5151', 'ffffffff',
+        '11'.repeat(32), '00000000', '01', '51', 'ffffffff',
+        '01', '0100000000000000', '00', '00000000',
+      ].join('');
+      expect(parseBitcoinTransactionHex(nullPrevMultiIn)).toMatchObject({ ok: false, errorCode: 'INVALID_NULL_PREVOUT' });
+
+      const mkCoinbase = (lenHex, scriptHex) =>
+        ['01000000', '01', '00'.repeat(32), 'ffffffff', lenHex, scriptHex, 'ffffffff', '01', '0100000000000000', '00', '00000000'].join('');
+      expect(parseBitcoinTransactionHex(mkCoinbase('01', '51'))).toMatchObject({ ok: false, errorCode: 'INVALID_COINBASE_SCRIPTSIG_LEN' });
+      expect(parseBitcoinTransactionHex(mkCoinbase('65', '51'.repeat(101)))).toMatchObject({ ok: false, errorCode: 'INVALID_COINBASE_SCRIPTSIG_LEN' });
+      expect(parseBitcoinTransactionHex(mkCoinbase('02', '5151')).ok).toBe(true);
+      expect(parseBitcoinTransactionHex(mkCoinbase('64', '51'.repeat(100))).ok).toBe(true);
+
+      // 5. Runes LEB128 exact u128::MAX boundary, >128-bit overflow rejection, truncated odd field, divisibility > 38
+      const maxU128Leb = 'ff'.repeat(18) + '03';
+      const maxPremineScript = `6a5d1406${maxU128Leb}`; // Tag 6 (premine) = 2^128 - 1
+      expect(decodeRunestoneScriptHex(maxPremineScript)).toMatchObject({
+        premine: ((1n << 128n) - 1n).toString(),
+      });
+      expect(decodeRunestoneScriptHex(`6a5d1404${'80'.repeat(18)}04`)).toBeNull(); // 2^128 overflow
+      expect(decodeRunestoneScriptHex(`6a5d1404${'ff'.repeat(18)}7f`)).toBeNull(); // 133-bit overflow
+      expect(decodeRunestoneScriptHex(`6a5d1504${'80'.repeat(19)}00`)).toBeNull(); // 20-byte LEB128
+      expect(decodeRunestoneScriptHex('6a5d0104')).toBeNull(); // odd tag without value
+      expect(decodeRunestoneScriptHex('6a5d020127')).toBeNull(); // divisibility 39 > 38
+      const badSym = decodeRunestoneScriptHex('6a5d06058080808001'); // codepoint 2^28 > 0x10ffff
+      expect(badSym).toMatchObject({ symbol: null, symbolCodePoint: null });
+
+      // 6. Ordinals malformed pushdata, O(N) unclosed DoS safety, and nested OP_IF balancing
+      expect(decodeOrdinalsEnvelopeHex('0063036f726401010474657874684c1041')).toBeNull();
+      expect(decodeOrdinalsEnvelopeHex('0063036f726401010a746578742f706c61696e004effffffff68')).toBeNull();
+
+      const t0 = performance.now();
+      expect(decodeOrdinalsEnvelopeHex('0063036f7264'.repeat(30000))).toBeNull();
+      expect(decodeOrdinalsEnvelopeHex(`${'0063036f7264'.repeat(30000)}68`)).toBeNull();
+      expect(performance.now() - t0).toBeLessThan(1000);
+
+      // Nested OP_IF / OP_ENDIF inside envelope must NOT close outer envelope prematurely
+      const nestedEnv = '0063036f7264636801010a746578742f706c61696e0002686968';
+      expect(decodeOrdinalsEnvelopeHex(nestedEnv)).toMatchObject({
+        contentType: 'text/plain',
+        bodyText: 'hi',
+      });
+    });
+
     it('fuzzes parseBitcoinTransactionHex over 2,200 random & byte-mutated payloads with zero throws', () => {
       const rng = createRng(0x20261226);
       const compactHexes = CANONICAL_ARTIFACTS.filter((a) => a.expectedByteLength < 500).map((a) => a.rawHex);

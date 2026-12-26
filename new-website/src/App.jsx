@@ -51,13 +51,23 @@ function getInitialLang() {
 function getInitialLabArtifact() {
   const params = new URLSearchParams(window.location.search);
   const a = params.get('artifact');
-  return a && /^[a-z0-9-]{1,48}$/.test(a) ? a : 'genesis-coinbase';
+  const validIds = new Set([
+    'genesis-coinbase',
+    'block-170-hal-finney',
+    'pizza-10000-btc',
+    'segwit-activation',
+    'taproot-schnorr',
+    'op-return-666666',
+    'runes-ordinals-840000',
+  ]);
+  return a && validIds.has(a) ? a : 'genesis-coinbase';
 }
 
 function App() {
   const [lang, setLangState] = useState(getInitialLang);
   const [actionToast, setActionToast] = useState(null);
   const [selectedLabArtifactId, setSelectedLabArtifactId] = useState(getInitialLabArtifact);
+  const [labInspectNonce, setLabInspectNonce] = useState(0);
   const { theme, toggleTheme } = useTheme();
 
   // We wire achievement check after reading progress updates (including cross-tab HonKit reads)
@@ -164,22 +174,24 @@ function App() {
   }, [resetProgress, resetAchievements, restoreProgress, restoreAchievements, lang]);
 
   const setLang = useCallback((newLang) => {
-    setLangState(newLang);
+    const safeLang = newLang === 'en' ? 'en' : 'zh';
+    setLangState(safeLang);
     try {
-      localStorage.setItem('lang', newLang);
+      localStorage.setItem('lang', safeLang);
     } catch {
       // Ignore storage errors
     }
 
     // Update URL param without reload
     const url = new URL(window.location);
-    url.searchParams.set('lang', newLang);
+    url.searchParams.set('lang', safeLang);
     window.history.replaceState({}, '', url);
   }, []);
 
   const handleInspectInLab = useCallback((artifactId) => {
     if (artifactId) {
       setSelectedLabArtifactId(artifactId);
+      setLabInspectNonce((n) => n + 1);
     }
     const el = document.getElementById('artifact-lab');
     if (el) {
@@ -270,6 +282,7 @@ function App() {
               lang={lang}
               setLang={setLang}
               selectedArtifactId={selectedLabArtifactId}
+              inspectNonce={labInspectNonce}
               onSelectArtifact={setSelectedLabArtifactId}
               onReadChapter={handleMarkAsRead}
             />

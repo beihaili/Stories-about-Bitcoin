@@ -307,7 +307,8 @@ const ArtifactInspector = ({
   );
 };
 
-const Timeline = ({ lang = 'zh', setLang, onReadChapter, onInspectInLab }) => {
+const Timeline = ({ lang: rawLang = 'zh', setLang, onReadChapter, onInspectInLab }) => {
+  const lang = rawLang === 'en' ? 'en' : 'zh';
   const [viewMode, setViewMode] = useState('key');
   const [selectedEra, setSelectedEra] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('all');
@@ -657,7 +658,7 @@ const Timeline = ({ lang = 'zh', setLang, onReadChapter, onInspectInLab }) => {
               {t.allCategories}
             </button>
             {CATEGORY_ORDER.map((catId) => {
-              const cat = categories[catId];
+              const cat = Object.hasOwn(categories, catId) ? categories[catId] : null;
               if (!cat) return null;
               const active = selectedCategory === catId;
               const count = categoryCounts[catId] || 0;
@@ -768,7 +769,7 @@ const Timeline = ({ lang = 'zh', setLang, onReadChapter, onInspectInLab }) => {
                           </span>
                         )}
                         <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/15 text-white border border-white/20">
-                          {categories[event.category]?.[lang]}
+                          {Object.hasOwn(categories, event.category) ? categories[event.category]?.[lang] : ''}
                         </span>
                         {showAll && event.importance === 'critical' && (
                           <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-bitcoin-orange/90 text-white">

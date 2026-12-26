@@ -6,7 +6,8 @@ import { GITHUB_REPO_URL, getBookUrl, getChapterUrl, getChapterLabel } from '../
 
 const SECTION_IDS = ['timeline', 'artifact-lab', 'figures', 'chapters'];
 
-const Navbar = ({ lang, setLang, theme, toggleTheme, nextChapter = null, onResumeRead }) => {
+const Navbar = ({ lang: rawLang = 'zh', setLang, theme, toggleTheme, nextChapter = null, onResumeRead }) => {
+  const lang = rawLang === 'en' ? 'en' : 'zh';
   const [isScrolled, setIsScrolled] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState('');

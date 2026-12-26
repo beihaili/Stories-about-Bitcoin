@@ -80,13 +80,33 @@ function getInitialFieldFromUrl() {
   return f && /^[a-z0-9-]{1,48}$/.test(f) ? f : null;
 }
 
+function getInitialInputIndexFromField(fieldId) {
+  if (!fieldId) return 0;
+  const m = /^(?:vin|wit)-(\d+)(?:-|$)/.exec(fieldId);
+  return m ? Number(m[1]) : 0;
+}
+
+function getKindMeta(kind) {
+  return Object.hasOwn(BYTE_KIND_META, kind) ? BYTE_KIND_META[kind] : null;
+}
+
+function formatRunestoneInteger(str) {
+  try {
+    return formatSatsNumber(BigInt(str));
+  } catch {
+    return String(str);
+  }
+}
+
 const ArtifactDecoderLab = ({
-  lang = 'zh',
+  lang: rawLang = 'zh',
   setLang,
   selectedArtifactId,
+  inspectNonce = 0,
   onSelectArtifact,
   onReadChapter,
 }) => {
+  const lang = rawLang === 'en' ? 'en' : 'zh';
   const [internalArtifactId, setInternalArtifactId] = useState(
     () => getInitialArtifactFromUrl() || CANONICAL_ARTIFACTS[0].id
   );
@@ -97,8 +117,21 @@ const ArtifactDecoderLab = ({
   const [pinnedSegId, setPinnedSegId] = useState(() => getInitialFieldFromUrl());
   const [hoveredSegId, setHoveredSegId] = useState(null);
   const [highlightedKind, setHighlightedKind] = useState(null);
-  const [inspectedInputIdx, setInspectedInputIdx] = useState(0);
+  const [inspectedInputIdx, setInspectedInputIdx] = useState(() =>
+    getInitialInputIndexFromField(getInitialFieldFromUrl())
+  );
   const [copiedKey, setCopiedKey] = useState(null);
+  const [prevInspectSync, setPrevInspectSync] = useState(() => `${selectedArtifactId || ''}:${inspectNonce}`);
+
+  const inspectSyncKey = `${selectedArtifactId || ''}:${inspectNonce}`;
+  if (inspectSyncKey !== prevInspectSync) {
+    setPrevInspectSync(inspectSyncKey);
+    if (customHex) setCustomHex('');
+    if (pinnedSegId !== null) setPinnedSegId(null);
+    if (hoveredSegId !== null) setHoveredSegId(null);
+    if (highlightedKind !== null) setHighlightedKind(null);
+    if (inspectedInputIdx !== 0) setInspectedInputIdx(0);
+  }
 
   const tabRefs = useRef([]);
   const copyTimerRef = useRef(null);
@@ -261,13 +294,11 @@ const ArtifactDecoderLab = ({
 
   const handleCopyPermalink = useCallback(() => {
     if (typeof window === 'undefined') return;
-    const url = new URL(window.location.href);
+    const url = new URL(window.location.origin + window.location.pathname);
     url.searchParams.set('lang', lang);
     url.searchParams.set('artifact', activeArtifact.id);
     if (effectivePinnedId) {
       url.searchParams.set('field', effectivePinnedId);
-    } else {
-      url.searchParams.delete('field');
     }
     url.hash = 'artifact-lab';
     handleCopy(url.toString(), 'permalink');
@@ -333,6 +364,7 @@ const ArtifactDecoderLab = ({
         blockPrefix: '区块',
         inputsUnit: '输入',
         outputsUnit: '输出',
+        locktimeUnit: '时间锁',
         satsUnit: '聪',
       }
     : {
@@ -382,6 +414,7 @@ const ArtifactDecoderLab = ({
         blockPrefix: 'Block',
         inputsUnit: 'in',
         outputsUnit: 'out',
+        locktimeUnit: 'Locktime',
         satsUnit: 'sats',
       };
 
@@ -709,7 +742,7 @@ const ArtifactDecoderLab = ({
                     {parsed.byteLength.toLocaleString('en-US')} B · {parsed.weight.toLocaleString('en-US')} WU · {parsed.vsize.toLocaleString('en-US')} vB
                   </div>
                   <div className="font-mono text-xs text-historical-antique dark:text-slate-400 mt-1">
-                    {parsed.vinCount} {t.inputsUnit} → {parsed.voutCount} {t.outputsUnit} · Locktime {parsed.locktime.toLocaleString('en-US')}
+                    {parsed.vinCount} {t.inputsUnit} → {parsed.voutCount} {t.outputsUnit} · {t.locktimeUnit} {parsed.locktime.toLocaleString('en-US')}
                   </div>
                 </div>
               </div>
@@ -745,12 +778,12 @@ const ArtifactDecoderLab = ({
                         </span>
                         {parsed.runestone.premine && (
                           <span className="text-historical-antique dark:text-slate-300">
-                            {lang === 'zh' ? '预挖原始单位' : 'Premine'}: {Number(parsed.runestone.premine).toLocaleString('en-US')}
+                            {lang === 'zh' ? '预挖原始单位' : 'Premine'}: {formatRunestoneInteger(parsed.runestone.premine)}
                           </span>
                         )}
                         {parsed.runestone.cap && (
                           <span className="text-historical-antique dark:text-slate-300">
-                            {lang === 'zh' ? '铸造上限' : 'Cap'}: {Number(parsed.runestone.cap).toLocaleString('en-US')}
+                            {lang === 'zh' ? '铸造上限' : 'Cap'}: {formatRunestoneInteger(parsed.runestone.cap)}
                           </span>
                         )}
                       </div>
@@ -782,7 +815,8 @@ const ArtifactDecoderLab = ({
                 className="flex flex-wrap items-center gap-1.5 sm:gap-2"
               >
                 {presentKinds.map((kind) => {
-                  const meta = BYTE_KIND_META[kind];
+                  const meta = getKindMeta(kind);
+                  if (!meta) return null;
                   const active = highlightedKind === kind;
                   return (
                     <button
@@ -897,7 +931,8 @@ const ArtifactDecoderLab = ({
                       }
 
                       const { seg } = item;
-                      const meta = BYTE_KIND_META[seg.kind];
+                      const meta = getKindMeta(seg.kind);
+                      if (!meta) return null;
                       const isPinned = seg.id === effectivePinnedId;
                       const isHovered = seg.id === hoveredSegId;
                       const dimmed = highlightedKind && seg.kind !== highlightedKind && !isPinned && !isHovered;
@@ -970,14 +1005,14 @@ const ArtifactDecoderLab = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${
-                            BYTE_KIND_META[currentSegment.kind]?.chipClass
+                            getKindMeta(currentSegment.kind)?.chipClass || ''
                           }`}
                         >
                           <span
-                            className={`w-2 h-2 rounded-full ${BYTE_KIND_META[currentSegment.kind]?.dotClass}`}
+                            className={`w-2 h-2 rounded-full ${getKindMeta(currentSegment.kind)?.dotClass || ''}`}
                             aria-hidden="true"
                           />
-                          {BYTE_KIND_META[currentSegment.kind]?.[lang]}
+                          {getKindMeta(currentSegment.kind)?.[lang]}
                         </span>
                         <span className="font-mono text-xs text-historical-antique dark:text-slate-400">
                           {t.byteRangePrefix}: {currentSegment.start}–{currentSegment.end - 1} ({currentSegment.byteLength} B · 0x
@@ -1044,15 +1079,15 @@ const ArtifactDecoderLab = ({
                           {currentSegment.decoded.runestone.symbol || ''}
                         </div>
                         <div className="grid grid-cols-2 gap-1 text-[11px] text-slate-800 dark:text-slate-200">
-                          <span>Tag 4 (Name): {currentSegment.decoded.runestone.runeName}</span>
-                          <span>Tag 5 (Symbol): {currentSegment.decoded.runestone.symbolCodePoint}</span>
-                          <span>Tag 1 (Div): {currentSegment.decoded.runestone.divisibility}</span>
-                          <span>Tag 2 (Flags): 0b{currentSegment.decoded.runestone.flags.toString(2)}</span>
+                          <span>{lang === 'zh' ? 'Tag 4 (名称)' : 'Tag 4 (Name)'}: {currentSegment.decoded.runestone.runeName}</span>
+                          <span>{lang === 'zh' ? 'Tag 5 (符号)' : 'Tag 5 (Symbol)'}: {currentSegment.decoded.runestone.symbolCodePoint}</span>
+                          <span>{lang === 'zh' ? 'Tag 1 (精度)' : 'Tag 1 (Div)'}: {currentSegment.decoded.runestone.divisibility}</span>
+                          <span>{lang === 'zh' ? 'Tag 2 (标志)' : 'Tag 2 (Flags)'}: 0b{currentSegment.decoded.runestone.flagsBinary || currentSegment.decoded.runestone.flags.toString(2)}</span>
                           {currentSegment.decoded.runestone.premine && (
-                            <span>Tag 6 (Premine): {currentSegment.decoded.runestone.premine}</span>
+                            <span>{lang === 'zh' ? 'Tag 6 (预挖)' : 'Tag 6 (Premine)'}: {currentSegment.decoded.runestone.premine}</span>
                           )}
                           {currentSegment.decoded.runestone.cap && (
-                            <span>Tag 8 (Cap): {currentSegment.decoded.runestone.cap}</span>
+                            <span>{lang === 'zh' ? 'Tag 8 (上限)' : 'Tag 8 (Cap)'}: {currentSegment.decoded.runestone.cap}</span>
                           )}
                         </div>
                       </div>
@@ -1085,11 +1120,18 @@ const ArtifactDecoderLab = ({
                         <div className="font-bold text-violet-900 dark:text-violet-200">
                           {currentSegment.decoded.ordinalsEnvelope.protocol}
                         </div>
-                        {currentSegment.decoded.ordinalsEnvelope.tags.map((tg, i) => (
+                        {currentSegment.decoded.ordinalsEnvelope.tags.slice(0, 32).map((tg, i) => (
                           <div key={`${tg.tagHex}-${i}`} className="text-slate-800 dark:text-slate-200 break-all">
                             Tag 0x{tg.tagHex} ({tg.byteLength} B): {formatHashShort(tg.hex)}
                           </div>
                         ))}
+                        {currentSegment.decoded.ordinalsEnvelope.tags.length > 32 && (
+                          <div className="text-slate-600 dark:text-slate-400">
+                            {lang === 'zh'
+                              ? `…其余 ${currentSegment.decoded.ordinalsEnvelope.tags.length - 32} 个标签已省略`
+                              : `…${currentSegment.decoded.ordinalsEnvelope.tags.length - 32} more tags omitted`}
+                          </div>
+                        )}
                       </div>
                     )}
 

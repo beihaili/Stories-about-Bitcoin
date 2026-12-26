@@ -15,7 +15,8 @@ const BTC_ADDRESS = 'bc1qjt7uhztd2pumpx6p5w0sl8jxfzmxp3nyahysmcqklqfkecqftuysu73
 const LIGHTNING_ADDRESS = 'latebrook396888@getalby.com';
 const NOSTR_NPUB = 'npub1xk5up2m7egnktyulkwrj5wfyts2gmk3vur95qchwzvvnr9jkkgaqqvxa5t';
 
-const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
+const Footer = ({ lang: rawLang = 'zh', nextChapter = null, onResumeRead }) => {
+  const lang = rawLang === 'en' ? 'en' : 'zh';
   const [activeQR, setActiveQR] = useState(null); // null | 'ln' | 'btc'
   const [copied, setCopied] = useState(null); // null | 'btc' | 'ln'
   const copyTimerRef = useRef(null);

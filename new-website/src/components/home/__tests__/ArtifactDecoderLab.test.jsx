@@ -118,4 +118,50 @@ describe('ArtifactDecoderLab — 7 Classic On-Chain Artifacts Byte-Level Decoder
       window.history.replaceState({}, '', '/');
     }
   });
+
+  it('guards against prototype/XSS URL params, unhides deep-linked Pizza inputs, keeps ZH/EN pure, and resets sandbox on jump', async () => {
+    const user = userEvent.setup();
+
+    // 1. Prototype-pollution / XSS query params fall back safely
+    window.history.replaceState({}, '', '?lang=en&artifact=constructor&field=__proto__&evil=<script>');
+    try {
+      const { container, unmount } = render(<ArtifactDecoderLab lang="en" />);
+      expect(screen.getByTestId('lab-computed-txid')).toHaveTextContent(
+        '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b'
+      );
+      // Strict EN purity: zero CJK characters anywhere in English mode
+      expect(container.textContent).not.toMatch(/[\u4e00-\u9fff]/);
+      unmount();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+
+    // 2. Deep-linked Pizza input #42 unhides vin-42 in left byte matrix AND inspector
+    window.history.replaceState({}, '', '?lang=en&artifact=pizza-10000-btc&field=vin-42-txid');
+    try {
+      const { unmount } = render(<ArtifactDecoderLab lang="en" />);
+      expect(screen.getByTestId('hex-seg-vin-42-txid')).toBeInTheDocument();
+      expect(screen.getByTestId('inspector-field-label')).toHaveTextContent('Input #42');
+      unmount();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+
+    // 3. Single-language ZH purity on Runes #840,000 (zero leaked "Locktime" / "Tag 4 (Name)")
+    const { rerender } = render(
+      <ArtifactDecoderLab lang="zh" selectedArtifactId="runes-ordinals-840000" inspectNonce={1} />
+    );
+    expect(screen.getByText(/时间锁 0/)).toBeInTheDocument();
+    expect(screen.queryByText(/Locktime 0/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('inspector-runestone-box')).toHaveTextContent('Tag 4 (名称): ZZZZZFEHUZZZZZ');
+
+    // 4. Jumping from Timeline while custom sandbox has malformed hex resets sandbox cleanly
+    await user.click(screen.getByRole('button', { name: /粘贴自定义交易 Hex 试译/ }));
+    await user.click(screen.getByRole('button', { name: /测试损坏 Hex 防护/ }));
+    expect(screen.getByTestId('lab-parse-error')).toBeInTheDocument();
+
+    rerender(<ArtifactDecoderLab lang="zh" selectedArtifactId="runes-ordinals-840000" inspectNonce={2} />);
+    expect(screen.queryByTestId('lab-parse-error')).not.toBeInTheDocument();
+    expect(screen.getByTestId('lab-sha256d-verified')).toBeInTheDocument();
+  });
 });
