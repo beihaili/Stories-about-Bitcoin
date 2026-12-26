@@ -127,6 +127,10 @@ def parse_robots_txt(text: str) -> ParsedRobotsTxt:
         seen_rule_in_group = False
 
     for raw_line in text.splitlines():
+        if not raw_line.strip():
+            # RFC 9309: a blank line terminates the preceding User-agent group
+            flush_group()
+            continue
         line = raw_line.split("#", 1)[0].strip()
         if not line or ":" not in line:
             continue
@@ -171,17 +175,21 @@ def evaluate_robots_policy(
     ua_lower = user_agent.lower()
     specific_rules: list[ParsedRobotsRule] = []
     wildcard_rules: list[ParsedRobotsRule] = []
+    has_specific_group = False
+    has_wildcard_group = False
 
     for agents, rules in parsed.groups:
         if ua_lower != "*" and ua_lower in agents:
+            has_specific_group = True
             specific_rules.extend(rules)
         if "*" in agents:
+            has_wildcard_group = True
             wildcard_rules.extend(rules)
 
     if ua_lower == "*":
         active_rules = wildcard_rules
-        matched_explicit = bool(wildcard_rules)
-    elif specific_rules:
+        matched_explicit = has_wildcard_group
+    elif has_specific_group:
         active_rules = specific_rules
         matched_explicit = True
     else:
@@ -1035,10 +1043,21 @@ def _check_sitemap_and_html_links(
         ok, target_file, info = _resolve_same_site_url(loc, expected_site_url, dist_dir, honkit_sources)
         if not ok:
             errors.append(f"sitemap.xml <loc> {loc!r} does not resolve: {info}")
-        elif target_file is not None and target_file in canonical_by_file:
-            if loc != canonical_by_file[target_file]:
+        elif target_file is not None:
+            rel_target = target_file.relative_to(dist_dir).as_posix()
+            if target_file.suffix.lower() != ".html" or target_file not in canonical_by_file:
+                errors.append(
+                    f"sitemap.xml <loc> {loc!r} resolves to {rel_target!r} (must be an HTML page with a valid canonical, not JSON/CSV/non-HTML)"
+                )
+            elif loc != canonical_by_file[target_file]:
                 errors.append(
                     f"sitemap.xml <loc> {loc!r} != canonical {canonical_by_file[target_file]!r}"
+                )
+        else:
+            req_path = parsed.path or "/"
+            if not (req_path.endswith("/") or req_path.lower().endswith(".html")):
+                errors.append(
+                    f"sitemap.xml <loc> {loc!r} is not an HTML route (must end with '/' or '.html')"
                 )
 
     if not sitemap_locs:

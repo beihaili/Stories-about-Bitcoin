@@ -154,6 +154,22 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
         self.assertTrue(explicit)
         self.assertTrue(geo.evaluate_robots_policy(parsed, "OAI-SearchBot", "/")[0])
 
+        # RFC 9309 blank-line group boundary (Astra W3-56):
+        # blank line terminates Foo's group so Bar's Disallow: / does NOT apply to Foo
+        blank_sep = geo.parse_robots_txt(
+            "User-agent: Foo\n\n"
+            "User-agent: Bar\n"
+            "Disallow: /\n\n"
+            "User-agent: *\n"
+            "Disallow: /\n"
+        )
+        foo_allowed, foo_explicit, _ = geo.evaluate_robots_policy(blank_sep, "Foo", "/")
+        bar_allowed, bar_explicit, _ = geo.evaluate_robots_policy(blank_sep, "Bar", "/")
+        self.assertTrue(foo_allowed)
+        self.assertTrue(foo_explicit)
+        self.assertFalse(bar_allowed)
+        self.assertTrue(bar_explicit)
+
     def test_synthetic_valid_dist_passes_all_7_checks(self) -> None:
         with tempfile.TemporaryDirectory(prefix="geo-ok-") as tmp:
             dist = Path(tmp)
@@ -317,6 +333,34 @@ class AiCrawlerGeoVerifierTests(unittest.TestCase):
             joined = "\n".join(r7.errors)
             self.assertIn("NOT linked via <a href>", joined)
             self.assertIn("soft-200", joined)
+
+            # Astra W3-56: sitemap.xml must reject non-HTML .json/.csv targets even when linked in HTML
+            _create_valid_minimal_dist(dist)
+            idx = (dist / "index.html").read_text("utf-8")
+            (dist / "index.html").write_text(
+                idx.replace(
+                    "Table</a>",
+                    'Table</a> <a href="https://example.org/data/bitcoin-historic-txs.json">JSON</a> '
+                    '<a href="https://example.org/data/bitcoin-historic-txs.csv">CSV</a>',
+                ),
+                encoding="utf-8",
+            )
+            sm = (dist / "sitemap.xml").read_text("utf-8")
+            (dist / "sitemap.xml").write_text(
+                sm.replace(
+                    "</urlset>",
+                    "  <url><loc>https://example.org/data/bitcoin-historic-txs.json</loc></url>\n"
+                    "  <url><loc>https://example.org/data/bitcoin-historic-txs.csv</loc></url>\n"
+                    "</urlset>",
+                ),
+                encoding="utf-8",
+            )
+            r7_non_html = {r.check_id: r for r in geo.verify_dist(dist, "https://example.org", repo_root=None)}["7_sitemap_and_links"]
+            self.assertFalse(r7_non_html.passed)
+            joined_non_html = "\n".join(r7_non_html.errors)
+            self.assertIn("bitcoin-historic-txs.json", joined_non_html)
+            self.assertIn("bitcoin-historic-txs.csv", joined_non_html)
+            self.assertIn("HTML page with a valid canonical", joined_non_html)
 
     def test_public_and_index_sources_pass_all_7_checks(self) -> None:
         """Runs even in pre-build CI before new-website/dist exists."""
