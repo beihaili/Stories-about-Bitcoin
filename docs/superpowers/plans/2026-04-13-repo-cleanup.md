@@ -17,7 +17,7 @@
 - [ ] **Step 1: 拉取远程更新**
 
 ```bash
-cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin
+cd .
 git pull origin main
 ```
 

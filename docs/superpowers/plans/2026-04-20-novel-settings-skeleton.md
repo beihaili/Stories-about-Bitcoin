@@ -15,7 +15,7 @@
 - 项目 CLAUDE.md: `我给中本聪送外卖/CLAUDE.md`
 
 **执行者注意事项：**
-1. 本计划所有路径相对于 `/Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/`（仓库根）
+1. 本计划所有路径相对于 `./`（仓库根）
 2. 不要"发挥"——所有文件内容已在任务里给全，按粘贴 + 最小润色即可
 3. 如发现 spec 与本计划冲突，以 spec 为准，并暂停与用户确认
 4. 本计划产生的全部文件属于**本地写作工具范畴**，按项目根 `CLAUDE.md` 和 `.gitignore` 规则，`我给中本聪送外卖/` 整个目录已 gitignore。但 `docs/superpowers/plans/` 是 git 跟踪的，计划本身要提交
@@ -65,22 +65,22 @@
 - [ ] **Step 1: 确认前置 spec 和项目 CLAUDE.md 可读**
 
 ```bash
-ls /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/docs/superpowers/specs/2026-04-20-novel-settings-design.md
-ls /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md
+ls ./docs/superpowers/specs/2026-04-20-novel-settings-design.md
+ls ./我给中本聪送外卖/CLAUDE.md
 ```
 Expected: 两个文件都存在
 
 - [ ] **Step 2: 确认 `设定/` 目录尚未创建**
 
 ```bash
-ls /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/ 2>&1
+ls ./我给中本聪送外卖/ 2>&1
 ```
 Expected: 只有 `CLAUDE.md` 和 `正文/`，无 `设定/`
 
 - [ ] **Step 3: 创建五个子目录**
 
 ```bash
-mkdir -p /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定/{人物,物件,暗线,规则,历史锚点}
+mkdir -p ./我给中本聪送外卖/设定/{人物,物件,暗线,规则,历史锚点}
 ```
 
 - [ ] **Step 4: 写 `设定/README.md` 作为索引**
@@ -135,19 +135,19 @@ mkdir -p /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中
 - [ ] **Step 5: 验证目录结构**
 
 ```bash
-find /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定 -type d
+find ./我给中本聪送外卖/设定 -type d
 ```
 Expected: 列出 `设定/`, `设定/人物/`, `设定/物件/`, `设定/暗线/`, `设定/规则/`, `设定/历史锚点/` 共 6 个目录
 
 ```bash
-ls /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定/README.md
+ls ./我给中本聪送外卖/设定/README.md
 ```
 Expected: 文件存在
 
 - [ ] **Step 6: Commit**
 
 ```bash
-cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin
+cd .
 git add docs/superpowers/plans/2026-04-20-novel-settings-skeleton.md
 git commit -m "plan: novel settings skeleton"
 ```
@@ -165,7 +165,7 @@ git commit -m "plan: novel settings skeleton"
 - [ ] **Step 1: 确认文件不存在**
 
 ```bash
-ls /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定/规则/穿越规则.md 2>&1
+ls ./我给中本聪送外卖/设定/规则/穿越规则.md 2>&1
 ```
 Expected: `No such file or directory`
 
@@ -249,7 +249,7 @@ Expected: `No such file or directory`
 - [ ] **Step 3: 验证文件存在且 frontmatter 格式正确**
 
 ```bash
-head -10 /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定/规则/穿越规则.md
+head -10 ./我给中本聪送外卖/设定/规则/穿越规则.md
 ```
 Expected: 前三行是 `---` / `类型: 规则` / `名称: 穿越规则`
 
@@ -267,7 +267,7 @@ Expected: 前三行是 `---` / `类型: 规则` / `名称: 穿越规则`
 - [ ] **Step 1: Read 第一章确认李觉细节**
 
 ```bash
-head -40 /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/正文/01_中本聪下单了.md
+head -40 ./我给中本聪送外卖/正文/01_中本聪下单了.md
 ```
 
 确认关键信息：
@@ -378,7 +378,7 @@ head -40 /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中
 - [ ] **Step 3: 验证 frontmatter**
 
 ```bash
-head -12 /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/设定/人物/李觉.md
+head -12 ./我给中本聪送外卖/设定/人物/李觉.md
 ```
 Expected: 前 12 行是完整的 YAML frontmatter
 
@@ -854,7 +854,7 @@ Expected: 前 12 行是完整的 YAML frontmatter
 - [ ] **Step 1: Read 现有 CLAUDE.md 定位插入点**
 
 ```bash
-grep -n "^##" /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md
+grep -n "^##" ./我给中本聪送外卖/CLAUDE.md
 ```
 
 Expected: 列出现有章节标题。计划在"目录结构"和"章节结构约定"之间插入新一节"设定文档"。
@@ -909,7 +909,7 @@ Expected: 列出现有章节标题。计划在"目录结构"和"章节结构约�
 
 ```
 Edit(
-  file_path: "/Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md",
+  file_path: "./我给中本聪送外卖/CLAUDE.md",
   old_string: "李建",
   new_string: "李觉",
   replace_all: true
@@ -919,24 +919,24 @@ Edit(
 - [ ] **Step 4: 验证**
 
 ```bash
-grep -n "设定文档" /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md
+grep -n "设定文档" ./我给中本聪送外卖/CLAUDE.md
 ```
 Expected: 显示新增的"## 设定文档"标题所在行
 
 ```bash
-grep -c "设定/README.md" /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md
+grep -c "设定/README.md" ./我给中本聪送外卖/CLAUDE.md
 ```
 Expected: `1`（或更多——不关键）
 
 ```bash
-grep -c "李建" /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin/我给中本聪送外卖/CLAUDE.md
+grep -c "李建" ./我给中本聪送外卖/CLAUDE.md
 ```
 Expected: `0`（已全部替换为"李觉"）
 
 - [ ] **Step 5: 检查 gitignore 状态**
 
 ```bash
-cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin
+cd .
 git check-ignore 我给中本聪送外卖/CLAUDE.md || echo "NOT IGNORED"
 ```
 
@@ -947,7 +947,7 @@ Expected: **NOT IGNORED** 或 `我给中本聪送外卖/CLAUDE.md` ——如果�
 - [ ] **Step 6: 最终总结与提交**
 
 ```bash
-cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin
+cd .
 git status
 ```
 

@@ -59,7 +59,7 @@ Expected: `chapter_count` is `43`, `total_body_chars` is at least `100000`, and 
 Run:
 
 ```bash
-codex exec -m gpt-5.5 -s read-only -C /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin
+codex exec -m gpt-5.5 -s read-only -C .
 ```
 
 Expected: GPT-5.5 outputs a 43-row Fanqie validation scoring table and does not modify files.

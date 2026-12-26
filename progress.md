@@ -309,7 +309,7 @@
 ## 2026-05-07
 
 - 接收 active goal：在存储好现有文章的基础上，继续优化《比特币那些事儿》正文每一篇，目标每章节评分 9 分以上。
-- 已确认当前目录 `/Users/beihai/code/Bitcoin/bitcoinstory` 不是 git 仓库，实际仓库为 `/Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin`。
+- 已确认当前目录 `..` 不是 git 仓库，实际仓库为 `Stories-about-Bitcoin`。
 - 已读取上层 `AGENTS.md`：必须在 `Stories-about-Bitcoin/` 内执行 git、构建和写作工作；`正文/` 是 source of truth。
 - 已读取 `CLAUDE.md`、`写作圣经.md`、`Makefile`、`scripts/writing_studio/studio.py`，确认评分和构建命令。
 - 已确认开始时 git 工作区干净。
