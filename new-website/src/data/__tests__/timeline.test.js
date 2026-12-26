@@ -1,4 +1,5 @@
-import { timelineEvents, getArtifactEvents } from '../timeline'
+import { timelineEvents, timelineEras, getArtifactEvents, getEventsByEra } from '../timeline'
+import { CANONICAL_ARTIFACTS } from '../canonicalArtifacts'
 import { getChapterById } from '../chapters'
 import { decodeHexToAscii, isValidHex64 } from '../../utils/onChainArtifact'
 
@@ -9,11 +10,27 @@ describe('timeline and on-chain artifacts integrity', () => {
     }
   })
 
-  it('maps every timeline event chapterId to a real chapter', () => {
+  it('maps every timeline event chapterId to a real chapter and era to timelineEras', () => {
+    const validEraIds = new Set(timelineEras.map((e) => e.id))
+    let covered = 0
     for (const event of timelineEvents) {
       if (event.chapterId != null) {
         expect(getChapterById(event.chapterId), `invalid chapterId on ${event.title.en}`).toBeTruthy()
       }
+      expect(validEraIds.has(event.era), `invalid era on ${event.title.en}`).toBe(true)
+    }
+    for (const era of timelineEras) {
+      const evs = getEventsByEra(era.id)
+      expect(evs.length).toBeGreaterThan(0)
+      covered += evs.length
+    }
+    expect(covered).toBe(timelineEvents.length)
+  })
+
+  it('links all 7 canonical Byte Lab artifacts from real timeline milestones', () => {
+    const linkedIds = new Set(timelineEvents.map((e) => e.labArtifactId).filter(Boolean))
+    for (const artifact of CANONICAL_ARTIFACTS) {
+      expect(linkedIds.has(artifact.id), `missing timeline link for ${artifact.id}`).toBe(true)
     }
   })
 

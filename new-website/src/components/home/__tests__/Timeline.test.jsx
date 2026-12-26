@@ -177,4 +177,63 @@ describe('Timeline', () => {
       expect(items[2].className).toContain('md:justify-start')
     })
   })
+
+  describe('era/category filters, keyboard navigation, language toggle & Lab deep-links', () => {
+    it('filters by era and category, recovers cleanly from empty combinations', async () => {
+      const user = userEvent.setup()
+      render(<Timeline lang="en" />)
+
+      // Filter by Genesis era
+      await user.click(screen.getByRole('button', { name: /Genesis · 1976–2009/ }))
+      const genesisEvents = timelineEvents.filter((e) => e.era === 'genesis')
+      expect(screen.getAllByRole('listitem')).toHaveLength(genesisEvents.length)
+      expect(screen.getByText('Hayek publishes "Denationalisation of Money"')).toBeInTheDocument()
+
+      // Combine with Institutional category -> 0 matches -> shows empty state & reset button
+      await user.click(screen.getByRole('button', { name: /Institutional \(0\)/ }))
+      expect(screen.getByText(/No historical milestones match/)).toBeInTheDocument()
+
+      await user.click(screen.getAllByRole('button', { name: /Reset filters/ })[0])
+      expect(screen.getAllByRole('listitem')).toHaveLength(criticalEvents.length)
+    })
+
+    it('supports keyboard navigation across milestone cards and Enter to toggle artifact proof', async () => {
+      const user = userEvent.setup()
+      const onInspectInLab = vi.fn()
+      render(<Timeline lang="en" onInspectInLab={onInspectInLab} />)
+
+      const card0 = screen.getByTestId('timeline-card-0')
+      const card1 = screen.getByTestId('timeline-card-1')
+      const lastCard = screen.getByTestId(`timeline-card-${criticalEvents.length - 1}`)
+
+      card0.focus()
+      expect(document.activeElement).toBe(card0)
+
+      await user.keyboard('{ArrowDown}')
+      expect(document.activeElement).toBe(card1)
+
+      // card1 is Genesis Block (2009-01-03) -> Enter toggles its on-chain proof panel
+      await user.keyboard('{Enter}')
+      expect(screen.getByTestId('artifact-panel-0')).toBeInTheDocument()
+
+      // Pressing 'l' opens the Byte Lab for Genesis
+      await user.keyboard('l')
+      expect(onInspectInLab).toHaveBeenCalledWith('genesis-coinbase')
+
+      await user.keyboard('{End}')
+      expect(document.activeElement).toBe(lastCard)
+
+      await user.keyboard('{Home}')
+      expect(document.activeElement).toBe(card0)
+    })
+
+    it('renders clean single-language toggle when setLang is provided', async () => {
+      const user = userEvent.setup()
+      const setLang = vi.fn()
+      render(<Timeline lang="zh" setLang={setLang} />)
+
+      await user.click(screen.getByRole('button', { name: 'English' }))
+      expect(setLang).toHaveBeenCalledWith('en')
+    })
+  })
 })

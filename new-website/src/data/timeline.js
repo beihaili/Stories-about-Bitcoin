@@ -1,9 +1,22 @@
 // 比特币那些事儿 - 时间轴数据
+// 每个节点均映射到真实的电子书章节（chapterId）与历史时期（era），部分节点附可验证链上文物与字节实验室直达 ID
+
+export const timelineEras = [
+  { id: 'genesis', name: { zh: '创世纪', en: 'Genesis' }, years: '1976–2009' },
+  { id: 'first-steps', name: { zh: '初出茅庐', en: 'First Steps' }, years: '2009–2010' },
+  { id: 'rising-storm', name: { zh: '风起云涌', en: 'Rising Storm' }, years: '2011–2012' },
+  { id: 'undercurrents', name: { zh: '暗潮汹涌', en: 'Undercurrents' }, years: '2013–2016' },
+  { id: 'civil-war', name: { zh: '内战与独立', en: 'Civil War' }, years: '2017' },
+  { id: 'suit-revolution', name: { zh: '西装革命', en: 'Suit Revolution' }, years: '2018–2021' },
+  { id: 'future-promise', name: { zh: '未来可期', en: 'Future Promise' }, years: '2021–2025' },
+];
+
 export const timelineEvents = [
   {
     year: 1976,
     date: '1976',
     chapterId: 1,
+    era: 'genesis',
     title: {
       zh: '哈耶克发表《货币的非国家化》',
       en: 'Hayek publishes "Denationalisation of Money"'
@@ -19,6 +32,7 @@ export const timelineEvents = [
     year: 1982,
     date: '1982',
     chapterId: 1,
+    era: 'genesis',
     title: {
       zh: '大卫·乔姆提出盲签名技术',
       en: 'David Chaum proposes blind signature'
@@ -34,6 +48,7 @@ export const timelineEvents = [
     year: 1990,
     date: '1990',
     chapterId: 1,
+    era: 'genesis',
     title: {
       zh: 'DigiCash 成立',
       en: 'DigiCash founded'
@@ -49,6 +64,7 @@ export const timelineEvents = [
     year: 1992,
     date: '1992',
     chapterId: 2,
+    era: 'genesis',
     title: {
       zh: '密码朋克邮件列表创建',
       en: 'Cypherpunk mailing list created'
@@ -64,6 +80,7 @@ export const timelineEvents = [
     year: 2008,
     date: '2008-10-31',
     chapterId: 3,
+    era: 'genesis',
     title: {
       zh: '比特币白皮书发布',
       en: 'Bitcoin whitepaper published'
@@ -79,6 +96,8 @@ export const timelineEvents = [
     year: 2009,
     date: '2009-01-03',
     chapterId: 3,
+    era: 'genesis',
+    labArtifactId: 'genesis-coinbase',
     title: {
       zh: '比特币创世区块',
       en: 'Bitcoin Genesis Block'
@@ -107,6 +126,8 @@ export const timelineEvents = [
     year: 2009,
     date: '2009-01-12',
     chapterId: 4,
+    era: 'first-steps',
+    labArtifactId: 'block-170-hal-finney',
     title: {
       zh: '第一笔比特币交易',
       en: 'First Bitcoin transaction'
@@ -133,6 +154,8 @@ export const timelineEvents = [
     year: 2010,
     date: '2010-05-22',
     chapterId: 6,
+    era: 'first-steps',
+    labArtifactId: 'pizza-10000-btc',
     title: {
       zh: '比特币披萨日',
       en: 'Bitcoin Pizza Day'
@@ -159,6 +182,7 @@ export const timelineEvents = [
     year: 2010,
     date: '2010-07-18',
     chapterId: 10,
+    era: 'first-steps',
     title: {
       zh: 'Mt.Gox 交易所成立',
       en: 'Mt.Gox exchange founded'
@@ -174,6 +198,7 @@ export const timelineEvents = [
     year: 2010,
     date: '2010-12-12',
     chapterId: 8,
+    era: 'first-steps',
     title: {
       zh: '中本聪最后一次出现',
       en: 'Satoshi\'s last appearance'
@@ -189,6 +214,7 @@ export const timelineEvents = [
     year: 2011,
     date: '2011-02',
     chapterId: 11,
+    era: 'rising-storm',
     title: {
       zh: '比特币价格首次达到1美元',
       en: 'Bitcoin reaches $1'
@@ -204,6 +230,7 @@ export const timelineEvents = [
     year: 2011,
     date: '2011-02',
     chapterId: 9,
+    era: 'rising-storm',
     title: {
       zh: '丝绸之路上线',
       en: 'Silk Road launches'
@@ -219,6 +246,7 @@ export const timelineEvents = [
     year: 2012,
     date: '2012-11-28',
     chapterId: 12,
+    era: 'rising-storm',
     title: {
       zh: '第一次减半',
       en: 'First halving'
@@ -244,6 +272,7 @@ export const timelineEvents = [
     year: 2013,
     date: '2013-03',
     chapterId: 14,
+    era: 'undercurrents',
     title: {
       zh: '塞浦路斯金融危机',
       en: 'Cyprus financial crisis'
@@ -259,6 +288,7 @@ export const timelineEvents = [
     year: 2013,
     date: '2013-12',
     chapterId: 16,
+    era: 'undercurrents',
     title: {
       zh: '中国禁止金融机构比特币交易',
       en: 'China bans Bitcoin trading for financial institutions'
@@ -274,6 +304,7 @@ export const timelineEvents = [
     year: 2014,
     date: '2014-02',
     chapterId: 17,
+    era: 'undercurrents',
     title: {
       zh: 'Mt.Gox 破产',
       en: 'Mt.Gox bankruptcy'
@@ -289,6 +320,7 @@ export const timelineEvents = [
     year: 2016,
     date: '2016-07-09',
     chapterId: 20,
+    era: 'undercurrents',
     title: {
       zh: '第二次减半',
       en: 'Second halving'
@@ -314,6 +346,7 @@ export const timelineEvents = [
     year: 2017,
     date: '2017-08-01',
     chapterId: 21,
+    era: 'civil-war',
     title: {
       zh: '比特币现金(BCH)分叉',
       en: 'Bitcoin Cash (BCH) fork'
@@ -339,6 +372,8 @@ export const timelineEvents = [
     year: 2017,
     date: '2017-08-24',
     chapterId: 21,
+    era: 'civil-war',
+    labArtifactId: 'segwit-activation',
     title: {
       zh: '隔离见证(SegWit)激活',
       en: 'SegWit activation'
@@ -364,6 +399,7 @@ export const timelineEvents = [
     year: 2017,
     date: '2017-12',
     chapterId: 22,
+    era: 'civil-war',
     title: {
       zh: '比特币突破2万美元',
       en: 'Bitcoin breaks $20,000'
@@ -379,6 +415,7 @@ export const timelineEvents = [
     year: 2020,
     date: '2020-05-11',
     chapterId: 24,
+    era: 'suit-revolution',
     title: {
       zh: '第三次减半',
       en: 'Third halving'
@@ -407,6 +444,7 @@ export const timelineEvents = [
     year: 2020,
     date: '2020-08',
     chapterId: 25,
+    era: 'suit-revolution',
     title: {
       zh: 'MicroStrategy 购入比特币',
       en: 'MicroStrategy buys Bitcoin'
@@ -420,8 +458,39 @@ export const timelineEvents = [
   },
   {
     year: 2021,
+    date: '2021-01-18',
+    chapterId: 25,
+    era: 'suit-revolution',
+    labArtifactId: 'op-return-666666',
+    title: {
+      zh: '区块 #666,666 链上铭言',
+      en: 'Block #666,666 OP_RETURN Message'
+    },
+    description: {
+      zh: '匿名发送者以 OP_RETURN 永久刻下《罗马书》第 12 章 21 节名言',
+      en: 'An anonymous sender permanently inscribed Romans 12:21 via OP_RETURN in Block #666,666'
+    },
+    category: 'community',
+    importance: 'medium',
+    artifact: {
+      kind: 'tx',
+      blockHeight: 666666,
+      blockHash: '0000000000000000000b7b8574bc6fd285825ec2dbcbeca149121fc05b0c828c',
+      txid: '057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99',
+      rawHex: '6a46446f206e6f74206265206f766572636f6d65206279206576696c2c20627574206f766572636f6d65206576696c207769746820676f6f64202d20526f6d616e732031323a3231',
+      decodedMessage: 'Do not be overcome by evil, but overcome evil with good - Romans 12:21',
+      fact: {
+        zh: '该交易通过 0 聪 OP_RETURN 输出永久写入 70 字节 UTF-8 文本，成为比特币链上文化最著名的留言之一。',
+        en: 'Using a 0-satoshi OP_RETURN output, this transaction etched 70 UTF-8 bytes into Block #666,666, becoming iconic Bitcoin lore.'
+      },
+      explorerUrl: 'https://mempool.space/tx/057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99'
+    }
+  },
+  {
+    year: 2021,
     date: '2021-02',
     chapterId: 25,
+    era: 'suit-revolution',
     title: {
       zh: '特斯拉购入15亿美元比特币',
       en: 'Tesla buys $1.5B Bitcoin'
@@ -437,6 +506,7 @@ export const timelineEvents = [
     year: 2021,
     date: '2021-09-07',
     chapterId: 28,
+    era: 'future-promise',
     title: {
       zh: '萨尔瓦多采用比特币为法币',
       en: 'El Salvador adopts Bitcoin as legal tender'
@@ -452,6 +522,7 @@ export const timelineEvents = [
     year: 2021,
     date: '2021-11',
     chapterId: 30,
+    era: 'future-promise',
     title: {
       zh: '比特币突破6.9万美元',
       en: 'Bitcoin breaks $69,000'
@@ -467,6 +538,8 @@ export const timelineEvents = [
     year: 2021,
     date: '2021-11-14',
     chapterId: 32,
+    era: 'future-promise',
+    labArtifactId: 'taproot-schnorr',
     title: {
       zh: 'Taproot 升级激活',
       en: 'Taproot upgrade activates'
@@ -492,6 +565,7 @@ export const timelineEvents = [
     year: 2024,
     date: '2024-01-10',
     chapterId: 33,
+    era: 'future-promise',
     title: {
       zh: '现货ETF获批',
       en: 'Spot ETF approved'
@@ -507,13 +581,15 @@ export const timelineEvents = [
     year: 2024,
     date: '2024-04-20',
     chapterId: 34,
+    era: 'future-promise',
+    labArtifactId: 'runes-ordinals-840000',
     title: {
       zh: '第四次减半',
       en: 'Fourth halving'
     },
     description: {
-      zh: '区块奖励降至 3.125 BTC，比特币年化通胀率首次低于黄金',
-      en: 'Block subsidy drops to 3.125 BTC, pushing Bitcoin\'s annualized issuance rate below gold'
+      zh: '区块奖励降至 3.125 BTC，比特币年化通胀率首次低于黄金，Runes 协议同步启动',
+      en: 'Block subsidy drops to 3.125 BTC, pushing annualized issuance below gold as Runes launches'
     },
     category: 'technology',
     importance: 'high',
@@ -522,8 +598,8 @@ export const timelineEvents = [
       blockHeight: 840000,
       blockHash: '0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5',
       fact: {
-        zh: '由 ViaBTC 挖出的历史性减半区块，单块矿工手续费创下逾 37.6 BTC 的纪录。',
-        en: 'Mined by ViaBTC, this historic halving block captured over 37.6 BTC in transaction fees.'
+        zh: '由 ViaBTC 挖出的历史性减半区块，单块矿工手续费创下逾 37.6 BTC 纪录，并同步诞生了首枚用户符文 Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z。',
+        en: 'Mined by ViaBTC, this historic halving block captured over 37.6 BTC in fees and etched Rune #1 (Z•Z•Z•Z•Z•FEHU•Z•Z•Z•Z•Z).'
       },
       explorerUrl: 'https://mempool.space/block/0000000000000000000320283a032748cef8227873ff4872689bf23f1cda83a5'
     }
@@ -532,6 +608,7 @@ export const timelineEvents = [
     year: 2024,
     date: '2024-12',
     chapterId: 35,
+    era: 'future-promise',
     title: {
       zh: '比特币突破10万美元',
       en: 'Bitcoin breaks $100,000'
@@ -574,6 +651,11 @@ export const getEventsByYear = (year) => {
 // 根据类别获取事件
 export const getEventsByCategory = (category) => {
   return timelineEvents.filter(event => event.category === category);
+};
+
+// 根据历史时期获取事件
+export const getEventsByEra = (era) => {
+  return timelineEvents.filter(event => event.era === era);
 };
 
 // 获取年份范围
