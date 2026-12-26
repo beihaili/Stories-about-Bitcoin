@@ -48,10 +48,16 @@ function getInitialLang() {
   return 'zh';
 }
 
+function getInitialLabArtifact() {
+  const params = new URLSearchParams(window.location.search);
+  const a = params.get('artifact');
+  return a && /^[a-z0-9-]{1,48}$/.test(a) ? a : 'genesis-coinbase';
+}
+
 function App() {
   const [lang, setLangState] = useState(getInitialLang);
   const [actionToast, setActionToast] = useState(null);
-  const [selectedLabArtifactId, setSelectedLabArtifactId] = useState('genesis-coinbase');
+  const [selectedLabArtifactId, setSelectedLabArtifactId] = useState(getInitialLabArtifact);
   const { theme, toggleTheme } = useTheme();
 
   // We wire achievement check after reading progress updates (including cross-tab HonKit reads)
@@ -246,7 +252,7 @@ function App() {
         </section>
 
         {/* Timeline Section */}
-        <section id="timeline">
+        <section id="timeline" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <Timeline
               lang={lang}
@@ -258,7 +264,7 @@ function App() {
         </section>
 
         {/* 7 Classic On-Chain Artifacts Byte-Level Decoder Lab */}
-        <section id="artifact-lab">
+        <section id="artifact-lab" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <ArtifactDecoderLab
               lang={lang}
@@ -271,14 +277,14 @@ function App() {
         </section>
 
         {/* Key Figures Gallery */}
-        <section id="figures">
+        <section id="figures" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <FiguresGallery lang={lang} onReadChapter={handleMarkAsRead} />
           </Suspense>
         </section>
 
         {/* Chapters Grid */}
-        <section id="chapters">
+        <section id="chapters" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <ChapterGrid
               lang={lang}

@@ -65,6 +65,21 @@ function formatByteSize(bytes, lang) {
   return lang === 'zh' ? `${bytes} 字节` : `${bytes} B`;
 }
 
+function getInitialArtifactFromUrl() {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const id = params.get('artifact');
+  if (id && CANONICAL_ARTIFACTS.some((a) => a.id === id)) return id;
+  return null;
+}
+
+function getInitialFieldFromUrl() {
+  if (typeof window === 'undefined') return null;
+  const params = new URLSearchParams(window.location.search);
+  const f = params.get('field');
+  return f && /^[a-z0-9-]{1,48}$/.test(f) ? f : null;
+}
+
 const ArtifactDecoderLab = ({
   lang = 'zh',
   setLang,
@@ -72,12 +87,14 @@ const ArtifactDecoderLab = ({
   onSelectArtifact,
   onReadChapter,
 }) => {
-  const [internalArtifactId, setInternalArtifactId] = useState(CANONICAL_ARTIFACTS[0].id);
+  const [internalArtifactId, setInternalArtifactId] = useState(
+    () => getInitialArtifactFromUrl() || CANONICAL_ARTIFACTS[0].id
+  );
   const activeArtifactId = selectedArtifactId || internalArtifactId;
 
   const [sandboxOpen, setSandboxOpen] = useState(false);
   const [customHex, setCustomHex] = useState('');
-  const [pinnedSegId, setPinnedSegId] = useState(null);
+  const [pinnedSegId, setPinnedSegId] = useState(() => getInitialFieldFromUrl());
   const [hoveredSegId, setHoveredSegId] = useState(null);
   const [highlightedKind, setHighlightedKind] = useState(null);
   const [inspectedInputIdx, setInspectedInputIdx] = useState(0);
@@ -242,6 +259,20 @@ const ArtifactDecoderLab = ({
     }
   };
 
+  const handleCopyPermalink = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.searchParams.set('lang', lang);
+    url.searchParams.set('artifact', activeArtifact.id);
+    if (effectivePinnedId) {
+      url.searchParams.set('field', effectivePinnedId);
+    } else {
+      url.searchParams.delete('field');
+    }
+    url.hash = 'artifact-lab';
+    handleCopy(url.toString(), 'permalink');
+  }, [lang, activeArtifact.id, effectivePinnedId, handleCopy]);
+
   const txidVerified =
     !isCustomMode &&
     parsed.ok &&
@@ -279,6 +310,8 @@ const ArtifactDecoderLab = ({
         copy: '复制',
         copied: '已复制',
         copyRawHex: '复制完整 Raw Hex',
+        copyPermalink: '复制字段直达链接',
+        permalinkCopied: '链接已复制',
         legendLabel: '按字节字段类型高亮',
         hexPanelTitle: '原始十六进制字节流（悬停预览 · 点击锁定）',
         inspectorTitle: '逐字节协议解析器',
@@ -326,6 +359,8 @@ const ArtifactDecoderLab = ({
         copy: 'Copy',
         copied: 'Copied',
         copyRawHex: 'Copy Full Raw Hex',
+        copyPermalink: 'Copy field link',
+        permalinkCopied: 'Link copied',
         legendLabel: 'Highlight by byte field kind',
         hexPanelTitle: 'Color-Coded Wire Hex Stream (Hover to preview · Click to pin)',
         inspectorTitle: 'Byte-Range Protocol Inspector',
@@ -441,7 +476,7 @@ const ArtifactDecoderLab = ({
                 aria-controls="lab-tabpanel"
                 onClick={() => handleSelectArtifact(item.id)}
                 onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all focus-ring ${
+                className={`text-left p-2.5 sm:p-3 rounded-xl border transition-all focus-ring last:col-span-2 lg:last:col-span-1 ${
                   selected
                     ? 'bg-bitcoin-orange text-white border-bitcoin-orange shadow-lg'
                     : 'bg-white/90 dark:bg-slate-900/85 text-historical-sepia dark:text-slate-200 border-amber-900/15 dark:border-slate-700 hover:border-bitcoin-orange/70'
@@ -1060,22 +1095,38 @@ const ArtifactDecoderLab = ({
 
                     {/* Raw Hex Box for Selected Field */}
                     <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="text-[11px] font-bold uppercase tracking-wider text-historical-antique dark:text-slate-400">
                           {t.rawBytesLabel}
                         </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(currentSegment.hex, 'segHex')}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100/80 dark:bg-slate-800 text-historical-sepia dark:text-slate-200 hover:bg-amber-200 dark:hover:bg-slate-700 focus-ring"
-                        >
-                          {copiedKey === 'segHex' ? (
-                            <FaCheck className="text-emerald-600 dark:text-emerald-400 text-[10px]" />
-                          ) : (
-                            <FaCopy className="text-[10px]" />
+                        <div className="inline-flex items-center gap-1.5">
+                          {!isCustomMode && (
+                            <button
+                              type="button"
+                              onClick={handleCopyPermalink}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100/80 dark:bg-slate-800 text-historical-sepia dark:text-slate-200 hover:bg-amber-200 dark:hover:bg-slate-700 focus-ring"
+                            >
+                              {copiedKey === 'permalink' ? (
+                                <FaCheck className="text-emerald-600 dark:text-emerald-400 text-[10px]" />
+                              ) : (
+                                <FaExternalLinkAlt className="text-[9px]" />
+                              )}
+                              <span>{copiedKey === 'permalink' ? t.permalinkCopied : t.copyPermalink}</span>
+                            </button>
                           )}
-                          <span>{copiedKey === 'segHex' ? t.copied : t.copy}</span>
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCopy(currentSegment.hex, 'segHex')}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100/80 dark:bg-slate-800 text-historical-sepia dark:text-slate-200 hover:bg-amber-200 dark:hover:bg-slate-700 focus-ring"
+                          >
+                            {copiedKey === 'segHex' ? (
+                              <FaCheck className="text-emerald-600 dark:text-emerald-400 text-[10px]" />
+                            ) : (
+                              <FaCopy className="text-[10px]" />
+                            )}
+                            <span>{copiedKey === 'segHex' ? t.copied : t.copy}</span>
+                          </button>
+                        </div>
                       </div>
                       <code className="block max-h-36 overflow-y-auto font-mono text-[11px] text-slate-900 dark:text-amber-100 bg-amber-50/80 dark:bg-slate-950 p-2.5 rounded-lg border border-amber-900/15 dark:border-slate-800 break-all select-all">
                         {currentSegment.hex}

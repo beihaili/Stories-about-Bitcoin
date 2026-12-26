@@ -104,4 +104,18 @@ describe('ArtifactDecoderLab — 7 Classic On-Chain Artifacts Byte-Level Decoder
     await user.click(screen.getByRole('button', { name: 'English' }));
     expect(setLang).toHaveBeenCalledWith('en');
   });
+
+  it('hydrates artifact and field deep-link params from URL cleanly', () => {
+    window.history.replaceState({}, '', '?lang=en&artifact=taproot-schnorr&field=locktime');
+    try {
+      render(<ArtifactDecoderLab lang="en" />);
+      expect(screen.getByTestId('lab-computed-txid')).toHaveTextContent(
+        '33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036'
+      );
+      expect(screen.getByTestId('inspector-field-label')).toHaveTextContent('Locktime (nLockTime)');
+      expect(screen.getByTestId('inspector-field-summary')).toHaveTextContent('#709,631');
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
 });
