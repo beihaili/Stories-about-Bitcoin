@@ -118,6 +118,45 @@ describe('Timeline', () => {
         'href',
         'https://mempool.space/block/000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'
       )
+      expect(screen.getByRole('button', { name: 'Copy Block Hash' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Copy Transaction ID (TxID)' })).toBeInTheDocument()
+    })
+
+    it('verifies block #629,999 BIP34 height, preserves UTF-8 fish emoji, and handles clipboard fallback truthfully', async () => {
+      const user = userEvent.setup()
+      const origClipboard = navigator.clipboard
+      const origExecCommand = document.execCommand
+
+      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true })
+      document.execCommand = vi.fn(() => false)
+
+      try {
+        render(<Timeline lang="en" />)
+        await user.click(screen.getByRole('button', { name: /On-Chain Artifacts/ }))
+
+        expect(screen.getByTestId('artifact-decoded-629999')).toHaveTextContent('🐟NYTimes')
+        expect(screen.getByTestId('artifact-decoded-629999')).toHaveTextContent('BIP34 Height #629,999 ✓')
+
+        const copyBtn = screen.getAllByRole('button', { name: 'Copy Transaction ID (TxID)' })[0]
+        await user.click(copyBtn)
+        expect(screen.queryByText('Copied')).not.toBeInTheDocument()
+
+        document.execCommand = vi.fn(() => true)
+        await user.click(copyBtn)
+        expect(screen.getByText('Copied')).toBeInTheDocument()
+      } finally {
+        Object.defineProperty(navigator, 'clipboard', { value: origClipboard, configurable: true })
+        document.execCommand = origExecCommand
+      }
+    })
+
+    it('renders decoded coinbase text safely without innerHTML XSS injection', async () => {
+      const user = userEvent.setup()
+      const { container } = render(<Timeline lang="en" />)
+      await user.click(screen.getByRole('button', { name: /On-Chain Artifacts/ }))
+
+      expect(container.querySelector('script')).toBeNull()
+      expect(container.innerHTML).not.toMatch(/\sonerror\s*=/i)
     })
   })
 

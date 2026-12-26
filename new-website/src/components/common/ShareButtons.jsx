@@ -42,10 +42,12 @@ const ShareButtons = ({ url, title, lang = 'zh', compact = false }) => {
   }, [showWeChatHint]);
 
   const handleCopyLink = async () => {
-    await copyToClipboard(shareUrl);
+    const ok = await copyToClipboard(shareUrl);
+    if (!ok) return false;
     setCopied(true);
     clearTimeout(copiedTimerRef.current);
     copiedTimerRef.current = setTimeout(() => setCopied(false), 2000);
+    return true;
   };
 
   const handleWeChatClick = async (e) => {
@@ -56,7 +58,8 @@ const ShareButtons = ({ url, title, lang = 'zh', compact = false }) => {
       clearTimeout(wechatTimerRef.current);
       return;
     }
-    await handleCopyLink();
+    const ok = await handleCopyLink();
+    if (!ok) return;
     setShowWeChatHint(true);
     clearTimeout(wechatTimerRef.current);
     wechatTimerRef.current = setTimeout(() => setShowWeChatHint(false), 3500);

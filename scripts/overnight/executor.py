@@ -491,9 +491,34 @@ def commit_and_pr(
     except Exception:
         branch = f"overnight/round-{round_num}-unknown"
 
-    # Step 1: git add -A (list args, safe)
+    # Step 1: Enumerate modified/untracked files explicitly (skip .env, private keys, and symlinks)
+    st_raw = subprocess.run(
+        ["git", "status", "--porcelain", "-z"],
+        capture_output=True,
+        cwd=str(worktree_path),
+        check=True,
+        timeout=30,
+    ).stdout
+    stage_paths: list[str] = []
+    entries = [e for e in st_raw.split(b"\x00") if e]
+    idx = 0
+    while idx < len(entries):
+        rec = entries[idx].decode("utf-8", errors="surrogateescape")
+        status_xy, rel_p = rec[:2], rec[3:]
+        idx += 2 if ("R" in status_xy or "C" in status_xy) else 1
+        if not rel_p:
+            continue
+        base = Path(rel_p).name
+        if base == ".env" or base.startswith(".env.") or rel_p.endswith((".pem", ".key")):
+            continue
+        full = worktree_path / rel_p
+        if full.is_symlink():
+            continue
+        stage_paths.append(rel_p)
+    if not stage_paths:
+        raise RuntimeError("No eligible files to stage for PR commit")
     subprocess.run(
-        ["git", "add", "-A"],
+        ["git", "add", "--", *stage_paths],
         cwd=str(worktree_path),
         check=True,
         timeout=60,

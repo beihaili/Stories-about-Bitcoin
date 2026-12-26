@@ -429,7 +429,7 @@ def build_honkit_epub(lang: str = "zh"):
             "author": "beihaili",
             "language": "zh-hans" if lang == "zh" else "en",
         }
-        (tmp_dir / "book.json").write_text(json.dumps(book_config, ensure_ascii=False, indent=2), encoding="utf-8")
+        (tmp_dir / "book.json").write_text(json.dumps(book_config, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
 
         print(f"[{lang}] 生成 EPUB...")
         result = subprocess.run(["honkit", "epub", str(tmp_dir), str(epub_out)], capture_output=True, text=True)

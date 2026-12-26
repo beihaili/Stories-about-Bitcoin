@@ -114,7 +114,7 @@ def generate_task_plan(run_dir: Path, max_rounds: int = 20) -> Path:
     # Write JSON plan (for executor)
     json_plan_path = run_dir / "task_plan.json"
     json_plan_path.write_text(
-        json.dumps(all_tasks, ensure_ascii=False, indent=2),
+        json.dumps(all_tasks, ensure_ascii=False, indent=2, allow_nan=False),
         encoding="utf-8",
     )
 
@@ -381,8 +381,8 @@ def _write_task_plan_md(run_dir: Path, tasks: list[dict], run_date: str) -> Path
         if task_type == "content-refine":
             weaknesses = task.get("weaknesses", [])
             suggestions = task.get("suggestions", [])
-            lines.append(f"- **weaknesses**: {json.dumps(weaknesses, ensure_ascii=False)}")
-            lines.append(f"- **suggestions**: {json.dumps(suggestions, ensure_ascii=False)}")
+            lines.append(f"- **weaknesses**: {json.dumps(weaknesses, ensure_ascii=False, allow_nan=False)}")
+            lines.append(f"- **suggestions**: {json.dumps(suggestions, ensure_ascii=False, allow_nan=False)}")
 
         lines.append("- status: pending")
 

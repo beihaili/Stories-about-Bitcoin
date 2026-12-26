@@ -8,17 +8,26 @@ export function getBookUrl(lang = 'zh') {
 
 export function getChapterUrl(chapter, lang = 'zh') {
   const link = chapter?.link?.[lang];
-  if (!link) return null;
+  if (typeof link !== 'string' || !link.startsWith('/') || link.startsWith('//')) return null;
+  if (/[\s\p{Cc}\p{Cf}\\]/u.test(link)) return null;
+  if (link.split('/').includes('..')) return null;
   return `${SITE_BASE_URL}${link}`;
 }
 
 export function getChapterImageSources(chapter) {
-  if (!chapter?.image) return null;
-  const filename = chapter.image.split('/').pop();
-  if (!filename) return null;
+  const image = chapter?.image;
+  if (typeof image !== 'string' || !image || /[\s\p{Cc}\p{Cf}\\]/u.test(image)) return null;
+  const parts = image.split('/');
+  if (parts.includes('..') || parts.includes('.')) return null;
+  const filename = parts[parts.length - 1];
+  if (!filename || filename.startsWith('.')) return null;
   const stem = filename.replace(/\.[^.]+$/, '');
+  if (!stem || stem.startsWith('.')) return null;
   const encodedStem = encodeURIComponent(stem);
-  const base = (import.meta.env.BASE_URL || '/Stories-about-Bitcoin/').replace(/\/?$/, '/');
+  const rawBase =
+    (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) ||
+    '/Stories-about-Bitcoin/';
+  const base = rawBase.replace(/\/?$/, '/');
   return {
     webp: `${base}img_webp/${encodedStem}.webp`,
     png: `${base}img_800px/${encodedStem}.png`,

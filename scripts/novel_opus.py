@@ -294,7 +294,7 @@ def call_with_http(
         "temperature": temperature,
         "messages": [{"role": "user", "content": prompt}],
     }
-    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    data = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode("utf-8")
     request = urllib.request.Request(
         url,
         data=data,
@@ -452,7 +452,7 @@ def command_models(args: argparse.Namespace) -> None:
     needle = (args.filter or "").lower()
 
     if not rows:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        print(json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False))
         return
 
     for row in rows:

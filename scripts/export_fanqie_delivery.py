@@ -216,7 +216,7 @@ def write_manifest(
     }
     write_text(
         output_dir / "manifest.json",
-        json.dumps(payload, ensure_ascii=False, indent=2),
+        json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False),
     )
 
 

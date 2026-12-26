@@ -51,7 +51,7 @@ def generate_report(
     # ---- persist raw results ------------------------------------------------
     json_path = run_dir / "results.json"
     json_path.write_text(
-        json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(results, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8"
     )
 
     # ---- derive summary stats -----------------------------------------------

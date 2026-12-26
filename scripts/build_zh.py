@@ -10,6 +10,7 @@
 """
 
 import argparse
+import html
 import re
 from pathlib import Path
 
@@ -87,13 +88,39 @@ def extract_short_title(src: Path) -> str:
     例如 "# 特别篇：查理·柯克的比特币之路" → "查理·柯克的比特币之路"
     如果没有中文冒号，返回完整标题（去掉 # 前缀）。
     """
-    for line in src.read_text(encoding="utf-8").splitlines():
-        if line.startswith("# "):
-            full_title = line[2:].strip()
-            if "：" in full_title:
-                return full_title.rsplit("：", 1)[-1]
-            return full_title
+    with src.open("r", encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("# "):
+                full_title = line[2:].strip()
+                if "：" in full_title:
+                    return full_title.rsplit("：", 1)[-1]
+                return full_title
     return src.stem
+
+
+_NAV_CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _validate_nav_filename(filename: str) -> str:
+    if (
+        not isinstance(filename, str)
+        or not filename
+        or filename[0] in ("/", "\\")
+        or ":" in filename
+        or "\\" in filename
+        or (".." in filename and ".." in filename.split("/"))
+        or _NAV_CTRL_RE.search(filename) is not None
+    ):
+        raise ValueError(f"Unsafe navigation filename: {filename!r}")
+    return filename
+
+
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def _sanitize_nav_title(title: str) -> str:
+    cleaned = _CONTROL_CHAR_RE.sub("", title) if _CONTROL_CHAR_RE.search(title) is not None else title
+    return html.escape(cleaned, quote=True)
 
 
 def build_nav_block(
@@ -106,30 +133,36 @@ def build_nav_block(
     生成上一章/下一章导航 HTML 块。
     HonKit 输出 .html，所以链接指向 .html 文件。
     """
-    links = []
     if prev_file and prev_title:
-        href = prev_file.replace(".md", ".html")
-        links.append(f'  <a href="{href}">&larr; 上一章：{prev_title}</a>')
+        clean_prev = _validate_nav_filename(prev_file)
+        prev_href_raw = f"{clean_prev[:-3]}.html" if clean_prev.endswith(".md") else clean_prev
+        href = html.escape(prev_href_raw, quote=True)
+        safe_prev_title = _sanitize_nav_title(prev_title)
+        prev_link = f'  <a href="{href}">&larr; 上一章：{safe_prev_title}</a>'
     else:
-        links.append("  <span></span>")
+        prev_link = "  <span></span>"
 
     if next_file and next_title:
-        href = next_file.replace(".md", ".html")
-        links.append(f'  <a href="{href}">下一章：{next_title} &rarr;</a>')
+        clean_next = _validate_nav_filename(next_file)
+        next_href_raw = f"{clean_next[:-3]}.html" if clean_next.endswith(".md") else clean_next
+        href = html.escape(next_href_raw, quote=True)
+        safe_next_title = _sanitize_nav_title(next_title)
+        next_link = f'  <a href="{href}">下一章：{safe_next_title} &rarr;</a>'
     else:
-        links.append("  <span></span>")
+        next_link = "  <span></span>"
 
     return (
         '<div class="chapter-nav" style="display:flex; justify-content:space-between; '
         'flex-wrap:wrap; gap:0.75em; margin:2em 0; padding:1em 0; '
         'border-top:1px solid rgba(128,128,128,0.25);">\n'
-        + "\n".join(links)
-        + "\n</div>"
+        f"{prev_link}\n{next_link}\n</div>"
     )
 
 
 def build_progress_sync_script(chapter_id: int) -> str:
     """生成轻量脚本：读者在 HonKit 翻阅章节时自动同步已读进度到主页 localStorage。"""
+    if not isinstance(chapter_id, int) or isinstance(chapter_id, bool) or chapter_id < 0:
+        raise ValueError(f"chapter_id must be a non-negative int, got {chapter_id!r}")
     return (
         "<script>(function(){try{"
         f"var id={chapter_id};"
