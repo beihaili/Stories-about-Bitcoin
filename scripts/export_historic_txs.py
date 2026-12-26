@@ -276,16 +276,19 @@ def _encode_bip34_height_push(height: int) -> bytes:
 def decode_raw_transaction(raw_hex: str, block_height: int | None = None) -> dict[str, Any]:
     """Parse raw Bitcoin wire transaction hex and compute SHA-256d TxID/wTxID.
 
-    Validates single-tx MAX_MONEY output bounds (0..21,000,000 BTC per output and
-    per-tx output sum), NOT chain-level money supply or input-minus-output fees
-    (UTXO inputs are absent from standalone wire hex). Enforces Bitcoin consensus
-    coinbase uniqueness: a coinbase transaction MUST have vin_count == 1 with null
-    prevout (00*32, 0xffffffff); any null prevout in a multi-input transaction is
-    rejected with WireDecodeError. For SegWit coinbases, enforces BIP-141's single
-    32-byte witness reserved value. When block_height is supplied for a coinbase,
-    attaches block_subsidy_sats (without falsely rejecting burned subsidies or
-    fee-bearing coinbases) and enforces the BIP-34 minimal height push in scriptSig
-    for block_height >= 227836.
+    Enforces Bitcoin consensus non-empty vin and vout (rejects vin_count == 0
+    and vout_count == 0 with WireDecodeError in both legacy and SegWit wire
+    serializations). Validates single-tx MAX_MONEY output bounds (0..21,000,000
+    BTC per output and per-tx output sum), NOT chain-level money supply or
+    input-minus-output fees (UTXO inputs are absent from standalone wire hex).
+    Enforces Bitcoin consensus coinbase uniqueness: a coinbase transaction MUST
+    have vin_count == 1 with null prevout (00*32, 0xffffffff); any null prevout
+    in a multi-input transaction is rejected with WireDecodeError. For SegWit
+    coinbases, enforces BIP-141's single 32-byte witness reserved value. When
+    block_height is supplied for a coinbase, attaches block_subsidy_sats
+    (without falsely rejecting burned subsidies or fee-bearing coinbases) and
+    enforces the BIP-34 minimal height push in scriptSig for block_height >=
+    227836.
     """
     if not isinstance(raw_hex, str) or not raw_hex:
         raise WireDecodeError("rawHex must be a non-empty string")
@@ -795,8 +798,12 @@ def render_html_citation_table(payload: dict[str, Any], json_sha256: str, csv_sh
         "      </section>\n"
         '      <h2>Verified Mainnet Transaction Table</h2>\n'
         f'      <p>Every row below matches <code>bitcoin-historic-txs.json</code> and '
-        f'<code>bitcoin-historic-txs.csv</code> 1:1 ({s["legacy_tx_count"]} legacy, '
-        f'{s["segwit_tx_count"]} SegWit, {s["coinbase_tx_count"]} coinbase).</p>\n'
+        f'<code>bitcoin-historic-txs.csv</code> row-for-row ({s["legacy_tx_count"]} legacy, '
+        f'{s["segwit_tx_count"]} SegWit, {s["coinbase_tx_count"]} coinbase). The CSV export '
+        'applies CWE-1236 spreadsheet formula neutralization (prefixing leading '
+        '<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, CR, or LF '
+        'with <code>\'</code>); because none of the current rows begin with a formula trigger, '
+        'CSV and JSON values currently match verbatim.</p>\n'
         '      <div class="table-wrap">\n'
         "        <table>\n"
         "          <thead>\n"
@@ -858,6 +865,14 @@ def build_datapackage_payload(
     homepage_url = validate_https_url(f"{SITE_BASE_URL}/")
     source_fixture_url = validate_https_url(f"{REPO_URL}/blob/main/{SOURCE_FIXTURE_REL}")
 
+    canonical_licenses = [
+        {
+            "name": SPDX_LICENSE_ID,
+            "title": LICENSE_FULL_TITLE,
+            "path": license_url,
+        }
+    ]
+
     return {
         "$schema": validate_https_url(DATAPACKAGE_SCHEMA_URL),
         "profile": "data-package",
@@ -868,14 +883,7 @@ def build_datapackage_payload(
         "version": payload["schema_version"],
         "homepage": homepage_url,
         "checked_date_utc": checked,
-        "license": SPDX_LICENSE_ID,
-        "licenses": [
-            {
-                "name": SPDX_LICENSE_ID,
-                "title": LICENSE_FULL_TITLE,
-                "path": license_url,
-            }
-        ],
+        "licenses": canonical_licenses,
         "row_count": row_count,
         "keywords": [
             "bitcoin",
@@ -911,7 +919,7 @@ def build_datapackage_payload(
                 "bytes": len(json_bytes),
                 "hash": f"sha256:{json_sha256}",
                 "row_count": row_count,
-                "license": SPDX_LICENSE_ID,
+                "licenses": canonical_licenses,
                 "checked_date_utc": checked,
             },
             {
@@ -919,8 +927,12 @@ def build_datapackage_payload(
                 "profile": "tabular-data-resource",
                 "title": "Verified Historic Bitcoin Mainnet Transactions (CSV, RFC 4180)",
                 "description": (
-                    "RFC 4180 CRLF, CWE-1236 formula-safe CSV table maintaining 1:1 parity "
-                    "with bitcoin-historic-txs.json."
+                    "RFC 4180 CRLF CSV export derived row-and-column 1:1 from "
+                    "bitcoin-historic-txs.json with CWE-1236 spreadsheet formula-injection "
+                    "neutralization (any string cell starting with =, +, -, @, tab, CR, or LF — "
+                    "including after leading whitespace — is prefixed with a single quote '; "
+                    "NUL bytes are rejected). Because the current 7 rows contain zero formula-"
+                    "trigger prefixes, CSV cell values currently match bitcoin-historic-txs.json verbatim."
                 ),
                 "path": "bitcoin-historic-txs.csv",
                 "url": csv_url,
@@ -930,7 +942,7 @@ def build_datapackage_payload(
                 "bytes": len(csv_bytes),
                 "hash": f"sha256:{csv_sha256}",
                 "row_count": row_count,
-                "license": SPDX_LICENSE_ID,
+                "licenses": canonical_licenses,
                 "checked_date_utc": checked,
                 "dialect": {
                     "delimiter": ",",
@@ -948,8 +960,9 @@ def build_datapackage_payload(
                 "name": "bitcoin-historic-txs-html",
                 "title": "Verified Historic Bitcoin Mainnet Transactions (Static HTML Citation Table)",
                 "description": (
-                    "Zero-JavaScript semantic HTML5 citation table matching "
-                    "bitcoin-historic-txs.json and bitcoin-historic-txs.csv 1:1."
+                    "Zero-JavaScript semantic HTML5 citation table rendering the same "
+                    "cryptographically verified records as bitcoin-historic-txs.json and "
+                    "bitcoin-historic-txs.csv."
                 ),
                 "path": "bitcoin-historic-txs.html",
                 "url": html_url,
@@ -959,7 +972,7 @@ def build_datapackage_payload(
                 "bytes": len(html_bytes),
                 "hash": f"sha256:{html_sha256}",
                 "row_count": row_count,
-                "license": SPDX_LICENSE_ID,
+                "licenses": canonical_licenses,
                 "checked_date_utc": checked,
             },
         ],
@@ -1075,6 +1088,163 @@ def generate_outputs(
     }
 
 
+INDEX_HTML_PATH = REPO_ROOT / "new-website" / "index.html"
+STATIC_GEO_START_MARKER = "<!-- BEGIN:STATIC_GEO_FALLBACK -->"
+STATIC_GEO_END_MARKER = "<!-- END:STATIC_GEO_FALLBACK -->"
+
+
+def render_index_geo_fallback(
+    payload: dict[str, Any],
+    chapters: list[dict[str, Any]],
+) -> str:
+    """Render deterministic first-byte semantic HTML inside #root for non-JS crawlers."""
+    s = payload["summary"]
+    checked = _esc(payload["checked_date_utc"])
+    site_home = _esc_url(f"{SITE_BASE_URL}/")
+    zh_home = _esc_url(f"{SITE_BASE_URL}/zh/")
+    en_home = _esc_url(f"{SITE_BASE_URL}/en/")
+    json_url = _esc_url(payload["dataset_urls"]["json"])
+    csv_url = _esc_url(payload["dataset_urls"]["csv"])
+    html_url = _esc_url(payload["dataset_urls"]["html_table"])
+    dp_url = _esc_url(payload["dataset_urls"]["datapackage"])
+    llms_url = _esc_url(payload["dataset_urls"]["llms_txt"])
+    feed_zh_url = _esc_url(f"{SITE_BASE_URL}/feed.xml")
+    feed_en_url = _esc_url(f"{SITE_BASE_URL}/feed-en.xml")
+    sitemap_url = _esc_url(f"{SITE_BASE_URL}/sitemap.xml")
+    repo_url = _esc_url(payload["source_repository"])
+
+    tx_rows = "\n".join(
+        "            <tr>\n"
+        f"              <td>{_esc(r['index'])}</td>\n"
+        f"              <td>{_esc(r['title_en'])}</td>\n"
+        f"              <td><code>{_esc(r['date_utc'])}</code></td>\n"
+        f"              <td><code>#{r['block_height']:,}</code></td>\n"
+        f"              <td><code>{_esc(r['txid'])}</code></td>\n"
+        f"              <td><code>{r['raw_byte_size']:,}</code> B</td>\n"
+        f"              <td><code>{_esc(r['total_output_btc'])}</code> BTC</td>\n"
+        f'              <td><a href="{_esc_url(r["story_url_en"])}">Story</a> · '
+        f'<a href="{_esc_url(r["primary_source_url"])}">mempool.space</a></td>\n'
+        "            </tr>"
+        for r in payload["transactions"]
+    )
+
+    en_chapter_items = "\n".join(
+        f'            <li><a href="{_esc_url(SITE_BASE_URL + sync_site_feeds.encode_url_path(ch["link_en"]))}">'
+        f'{_esc(ch["title_en"])}</a></li>'
+        for ch in chapters
+    )
+    zh_chapter_items = "\n".join(
+        f'            <li><a href="{_esc_url(SITE_BASE_URL + sync_site_feeds.encode_url_path(ch["link_zh"]))}">'
+        f'{_esc(ch["title_zh"])}</a></li>'
+        for ch in chapters
+    )
+
+    return (
+        f"      {STATIC_GEO_START_MARKER}\n"
+        '      <main class="geo-static-shell">\n'
+        "        <header>\n"
+        '          <h1><a href="' + site_home + '">比特币那些事儿 | Stories about Bitcoin</a></h1>\n'
+        "          <p>An open-source bilingual (Chinese &amp; English) literary history of Bitcoin "
+        f"spanning 1976 to 2025 across {len(chapters)} chapters and 9 historical periods — from "
+        "Friedrich Hayek's currency denationalization and early cypherpunk cryptography to "
+        "Satoshi Nakamoto's Genesis Block, SegWit, Taproot, Lightning, Ordinals, Runes, spot ETFs, "
+        "and the $100,000 milestone. Book prose is licensed under CC BY-SA 4.0, the verified primary-"
+        f"source transaction dataset is licensed under {_esc(payload['license'])} "
+        f"(<code>{SPDX_LICENSE_ID}</code>), and website source code is MIT-licensed.</p>\n"
+        '          <nav aria-label="Primary reading and dataset links">\n'
+        f'            <a href="{zh_home}">中文版电子书 ({len(chapters)} 章)</a> ·\n'
+        f'            <a href="{en_home}">English Edition ({len(chapters)} Chapters)</a> ·\n'
+        f'            <a href="{html_url}">Verified Historic Transactions Table (HTML)</a> ·\n'
+        f'            <a href="{json_url}">JSON Dataset</a> ·\n'
+        f'            <a href="{csv_url}">CSV (RFC 4180)</a> ·\n'
+        f'            <a href="{dp_url}">datapackage.json</a> ·\n'
+        f'            <a href="{llms_url}">llms.txt</a> ·\n'
+        f'            <a href="{feed_zh_url}">RSS (ZH)</a> ·\n'
+        f'            <a href="{feed_en_url}">RSS (EN)</a> ·\n'
+        f'            <a href="{sitemap_url}">Sitemap</a> ·\n'
+        f'            <a href="{repo_url}">GitHub</a>\n'
+        "          </nav>\n"
+        "        </header>\n"
+        "        <section aria-label=\"Verified Historic Mainnet Transactions\">\n"
+        f"          <h2>Verified Historic Bitcoin Mainnet Transactions ({s['total_verified_txs']} Primary-Source Artifacts)</h2>\n"
+        f"          <p>Every TxID, wTxID, byte length, BIP-141 weight, and exact integer satoshi "
+        "output below is cryptographically SHA-256d verified directly from untruncated raw Bitcoin "
+        f"wire hex ({s['total_raw_bytes']:,} total bytes, {s['total_inputs']} inputs, "
+        f"{s['total_outputs']} outputs, {_esc(s['total_output_btc'])} BTC across "
+        f"{_esc(s['earliest_date_utc'])} to {_esc(s['latest_date_utc'])}; verified UTC {checked}). "
+        f'See the full <a href="{html_url}">zero-JavaScript citation table</a> with checksums and '
+        "methodology.</p>\n"
+        "          <table>\n"
+        "            <thead>\n"
+        "              <tr>\n"
+        "                <th>#</th>\n"
+        "                <th>Artifact</th>\n"
+        "                <th>Date (UTC)</th>\n"
+        "                <th>Block</th>\n"
+        "                <th>Canonical TxID</th>\n"
+        "                <th>Raw Size</th>\n"
+        "                <th>Total Output</th>\n"
+        "                <th>Links</th>\n"
+        "              </tr>\n"
+        "            </thead>\n"
+        "            <tbody>\n"
+        f"{tx_rows}\n"
+        "            </tbody>\n"
+        "          </table>\n"
+        "        </section>\n"
+        '        <section aria-label="Complete Bilingual Chapter Directory">\n'
+        f"          <h2>English Chapters ({len(chapters)})</h2>\n"
+        "          <ol>\n"
+        f"{en_chapter_items}\n"
+        "          </ol>\n"
+        f"          <h2>中文目录 ({len(chapters)} 章)</h2>\n"
+        "          <ol>\n"
+        f"{zh_chapter_items}\n"
+        "          </ol>\n"
+        "        </section>\n"
+        "      </main>\n"
+        f"      {STATIC_GEO_END_MARKER}"
+    )
+
+
+def sync_index_html_fallback(
+    index_path: Path = INDEX_HTML_PATH,
+    artifacts_js: Path = ARTIFACTS_JS,
+    chapters_js: Path = sync_site_feeds.CHAPTERS_JS,
+    checked_date_utc: str = CHECKED_DATE_UTC,
+    check_only: bool = False,
+) -> tuple[bool, str]:
+    """Update or check the deterministic static GEO fallback block inside new-website/index.html."""
+    payload = build_dataset_payload(
+        artifacts_js=artifacts_js,
+        chapters_js=chapters_js,
+        checked_date_utc=checked_date_utc,
+    )
+    chapters = sync_site_feeds.parse_chapters_js(chapters_js)
+    expected_block = render_index_geo_fallback(payload, chapters)
+
+    current_html = index_path.read_text(encoding="utf-8")
+    start_idx = current_html.find(STATIC_GEO_START_MARKER)
+    end_idx = current_html.find(STATIC_GEO_END_MARKER)
+    if start_idx == -1 or end_idx == -1 or end_idx < start_idx:
+        raise ValueError(
+            f"Missing {STATIC_GEO_START_MARKER} ... {STATIC_GEO_END_MARKER} markers in {index_path}"
+        )
+
+    line_start = current_html.rfind("\n", 0, start_idx)
+    replace_start = line_start + 1 if line_start != -1 else start_idx
+    replace_end = end_idx + len(STATIC_GEO_END_MARKER)
+    updated_html = current_html[:replace_start] + expected_block + current_html[replace_end:]
+
+    if check_only:
+        if current_html != updated_html:
+            return False, f"DRIFT: {index_path} static GEO fallback out of sync"
+        return True, f"INDEX GEO FALLBACK OK: {index_path}"
+
+    index_path.write_text(updated_html, encoding="utf-8")
+    return True, f"SYNCED static GEO fallback in {index_path}"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1087,6 +1257,11 @@ def main(argv: list[str] | None = None) -> int:
         type=Path,
         default=PUBLIC_DIR,
         help="Target static public directory (defaults to new-website/public).",
+    )
+    parser.add_argument(
+        "--sync-index",
+        action="store_true",
+        help="Also sync (or verify under --check) the static GEO fallback block in new-website/index.html.",
     )
     args = parser.parse_args(argv)
 
@@ -1106,6 +1281,10 @@ def main(argv: list[str] | None = None) -> int:
                     f"DRIFT: {target} (disk={len(actual)}B sha256={hashlib.sha256(actual).hexdigest()[:12]} "
                     f"!= expected={len(expected)}B sha256={hashlib.sha256(expected).hexdigest()[:12]})"
                 )
+        if args.sync_index:
+            ok, msg = sync_index_html_fallback(check_only=True)
+            if not ok:
+                mismatches.append(msg)
         if mismatches:
             for line in mismatches:
                 print(line, file=sys.stderr)
@@ -1121,6 +1300,9 @@ def main(argv: list[str] | None = None) -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
     print(f"WROTE {len(outputs)} deterministic dataset files to {public_dir}")
+    if args.sync_index:
+        _, msg = sync_index_html_fallback(check_only=False)
+        print(msg)
     return 0
 
 

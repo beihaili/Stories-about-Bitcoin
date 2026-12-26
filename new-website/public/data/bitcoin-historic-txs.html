@@ -58,7 +58,7 @@
         </div>
       </section>
       <h2>Verified Mainnet Transaction Table</h2>
-      <p>Every row below matches <code>bitcoin-historic-txs.json</code> and <code>bitcoin-historic-txs.csv</code> 1:1 (3 legacy, 4 SegWit, 1 coinbase).</p>
+      <p>Every row below matches <code>bitcoin-historic-txs.json</code> and <code>bitcoin-historic-txs.csv</code> row-for-row (3 legacy, 4 SegWit, 1 coinbase). The CSV export applies CWE-1236 spreadsheet formula neutralization (prefixing leading <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, CR, or LF with <code>'</code>); because none of the current rows begin with a formula trigger, CSV and JSON values currently match verbatim.</p>
       <div class="table-wrap">
         <table>
           <thead>

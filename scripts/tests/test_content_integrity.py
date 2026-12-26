@@ -108,7 +108,8 @@ class WebsiteMetadataTests(unittest.TestCase):
 
         ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
         urls = [el.text for el in sitemap_root.findall("sm:url/sm:loc", ns)]
-        self.assertEqual(len(urls), 39 * 2 + 3)
+        self.assertEqual(len(urls), 39 * 2 + 4)
+        self.assertIn(f"{sync_site_feeds.SITE_URL}/data/bitcoin-historic-txs.html", urls)
 
         self.assertEqual(feed_zh_text, sync_site_feeds.build_feed_xml(chapters, lang="zh"))
         self.assertEqual(feed_en_text, sync_site_feeds.build_feed_xml(chapters, lang="en"))

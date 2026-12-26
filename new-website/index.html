@@ -99,9 +99,218 @@
       }
     }
     </script>
+    <!-- Minimal light/dark styling for first-byte static fallback (replaced once React mounts) -->
+    <style>
+      .geo-static-shell { max-width: 1120px; margin: 0 auto; padding: 28px 18px 48px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; line-height: 1.6; color: #2b1d0e; }
+      html.dark .geo-static-shell { color: #f8fafc; }
+      .geo-static-shell a { color: #c96a04; text-decoration: none; }
+      html.dark .geo-static-shell a { color: #f59e0b; }
+      .geo-static-shell a:hover { text-decoration: underline; }
+      .geo-static-shell table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 0.875rem; }
+      .geo-static-shell th, .geo-static-shell td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(128, 128, 128, 0.25); vertical-align: top; }
+      .geo-static-shell code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; word-break: break-all; }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- BEGIN:STATIC_GEO_FALLBACK -->
+      <main class="geo-static-shell">
+        <header>
+          <h1><a href="https://beihaili.github.io/Stories-about-Bitcoin/">比特币那些事儿 | Stories about Bitcoin</a></h1>
+          <p>An open-source bilingual (Chinese &amp; English) literary history of Bitcoin spanning 1976 to 2025 across 39 chapters and 9 historical periods — from Friedrich Hayek's currency denationalization and early cypherpunk cryptography to Satoshi Nakamoto's Genesis Block, SegWit, Taproot, Lightning, Ordinals, Runes, spot ETFs, and the $100,000 milestone. Book prose is licensed under CC BY-SA 4.0, the verified primary-source transaction dataset is licensed under CC BY 4.0 (<code>CC-BY-4.0</code>), and website source code is MIT-licensed.</p>
+          <nav aria-label="Primary reading and dataset links">
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/">中文版电子书 (39 章)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/en/">English Edition (39 Chapters)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html">Verified Historic Transactions Table (HTML)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json">JSON Dataset</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv">CSV (RFC 4180)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json">datapackage.json</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/llms.txt">llms.txt</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/feed.xml">RSS (ZH)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/feed-en.xml">RSS (EN)</a> ·
+            <a href="https://beihaili.github.io/Stories-about-Bitcoin/sitemap.xml">Sitemap</a> ·
+            <a href="https://github.com/beihaili/Stories-about-Bitcoin">GitHub</a>
+          </nav>
+        </header>
+        <section aria-label="Verified Historic Mainnet Transactions">
+          <h2>Verified Historic Bitcoin Mainnet Transactions (7 Primary-Source Artifacts)</h2>
+          <p>Every TxID, wTxID, byte length, BIP-141 weight, and exact integer satoshi output below is cryptographically SHA-256d verified directly from untruncated raw Bitcoin wire hex (25,261 total bytes, 137 inputs, 13 outputs, 10117.99170432 BTC across 2009-01-03 to 2024-04-20; verified UTC 2026-12-26). See the full <a href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html">zero-JavaScript citation table</a> with checksums and methodology.</p>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Artifact</th>
+                <th>Date (UTC)</th>
+                <th>Block</th>
+                <th>Canonical TxID</th>
+                <th>Raw Size</th>
+                <th>Total Output</th>
+                <th>Links</th>
+              </tr>
+            </thead>
+            <tbody>
+            <tr>
+              <td>1</td>
+              <td>Genesis Block Coinbase Transaction</td>
+              <td><code>2009-01-03</code></td>
+              <td><code>#0</code></td>
+              <td><code>4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b</code></td>
+              <td><code>204</code> B</td>
+              <td><code>50.00000000</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html">Story</a> · <a href="https://mempool.space/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>Block #170: Satoshi Sends 10 BTC to Hal Finney</td>
+              <td><code>2009-01-12</code></td>
+              <td><code>#170</code></td>
+              <td><code>f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16</code></td>
+              <td><code>275</code> B</td>
+              <td><code>50.00000000</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html">Story</a> · <a href="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td>10,000 BTC Bitcoin Pizza Tx (Full 131-Input Raw Artifact)</td>
+              <td><code>2010-05-22</code></td>
+              <td><code>#57,043</code></td>
+              <td><code>a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d</code></td>
+              <td><code>23,620</code> B</td>
+              <td><code>10000.00000000</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html">Story</a> · <a href="https://mempool.space/tx/a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td>SegWit Activation Block (#481,824) Witness Transaction</td>
+              <td><code>2017-08-24</code></td>
+              <td><code>#481,824</code></td>
+              <td><code>8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c</code></td>
+              <td><code>302</code> B</td>
+              <td><code>0.00311000</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html">Story</a> · <a href="https://mempool.space/tx/8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>5</td>
+              <td>Taproot Activation-Day Schnorr Key-Path Spend</td>
+              <td><code>2021-11-14</code></td>
+              <td><code>#709,635</code></td>
+              <td><code>33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036</code></td>
+              <td><code>220</code> B</td>
+              <td><code>0.00067230</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html">Story</a> · <a href="https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>6</td>
+              <td>Block #666,666 Iconic OP_RETURN On-Chain Message</td>
+              <td><code>2021-01-18</code></td>
+              <td><code>#666,666</code></td>
+              <td><code>057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99</code></td>
+              <td><code>310</code> B</td>
+              <td><code>0.00864200</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html">Story</a> · <a href="https://mempool.space/tx/057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99">mempool.space</a></td>
+            </tr>
+            <tr>
+              <td>7</td>
+              <td>4th Halving (#840,000) Rune #1 &amp; Ordinals Envelope</td>
+              <td><code>2024-04-20</code></td>
+              <td><code>#840,000</code></td>
+              <td><code>2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e</code></td>
+              <td><code>330</code> B</td>
+              <td><code>17.97928002</code> BTC</td>
+              <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html">Story</a> · <a href="https://mempool.space/tx/2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e">mempool.space</a></td>
+            </tr>
+            </tbody>
+          </table>
+        </section>
+        <section aria-label="Complete Bilingual Chapter Directory">
+          <h2>English Chapters (39)</h2>
+          <ol>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/00_prologue_a_beam_of_idealistic_light.html">Prologue: A Beam of Idealism Illuminating Reality</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/01_genesis_prophecy_and_failure.html">Genesis: Prophecy and Failure</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/02_genesis_the_cypherpunk_technical_puzzle.html">Genesis: The Cypherpunk Technology Puzzle</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html">Genesis: Crisis and Creation</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html">First Steps: The First Believer</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/05_first_steps_community_and_tools.html">First Steps: Community and Tools</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html">First Steps: Value Discovery</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/07_first_steps_the_first_crisis_and_recovery.html">First Steps: First Crisis and Recovery</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/08_first_steps_satoshis_mysterious_departure.html">First Steps: Satoshi&#x27;s Mysterious Departure</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/09_rising_storm_the_first_collision_of_ideals_and_reality.html">Rising Storm: First Collision of Ideals and Reality</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/10_rising_storm_the_rise_of_the_mt_gox_empire.html">Rising Storm: Rise of the Mt.Gox Empire</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/11_rising_storm_the_first_bubble.html">Rising Storm: First Bubble</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/12_rising_storm_the_hash_power_revolution.html">Rising Storm: Hash Power Revolution</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/13_rising_storm_ecosystem_emergence.html">Rising Storm: Ecosystem Emergence</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/14_undercurrents_the_cyprus_moment.html">Undercurrents: The Cyprus Moment</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/15_undercurrents_washingtons_scrutiny.html">Undercurrents: Washington&#x27;s Scrutiny</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/16_undercurrents_chinas_policy_rollercoaster.html">Undercurrents: China Policy Rollercoaster</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/17_undercurrents_the_fall_of_mt_gox.html">Undercurrents: The Fall of Mt.Gox</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/18_undercurrents_global_regulatory_divergence.html">Undercurrents: Global Regulatory Divergence</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/19_undercurrents_the_scaling_debate_emerges.html">Undercurrents: Scaling Debate Emerges</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/20_civil_war_the_scaling_war_intensifies.html">Civil War: Scaling War Intensifies</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html">Civil War: Bitcoin Independence Day</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/22_civil_war_price_frenzy_and_speculative_bubble.html">Civil War: Price Frenzy and Speculative Bubble</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/23_suit_revolution_the_awakening_of_institutions.html">Suit Revolution: Awakening of Institutions</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/24_suit_revolution_safe_haven_shift_during_covid19.html">Suit Revolution: Safe-Haven Shift During COVID-19</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html">Suit Revolution: Institutional Entry Milestone</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/26_suit_revolution_the_great_mining_migration.html">Suit Revolution: The Great Mining Migration</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/27_suit_revolution_lightning_strikes.html">Suit Revolution: Lightning Strikes</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/28_future_promise_the_el_salvador_pioneer.html">Future Promise: El Salvador Pioneer</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/29_future_promise_the_new_geopolitical_variable.html">Future Promise: New Geopolitical Variable</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/30_future_promise_the_domino_collapse.html">Future Promise: Domino Collapse</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/31_future_promise_trust_shattered_again.html">Future Promise: Trust Shattered Again</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html">Future Promise: The Inscription Storm</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/33_future_promise_the_historic_etf_breakthrough.html">Future Promise: Historic ETF Breakthrough</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/34_future_promise_the_election_and_strategic_reserve.html">Future Promise: Election and Strategic Reserve</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/35_future_promise_the_100k_breakthrough.html">Future Promise: $100K Breakthrough</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/36_future_promise_the_absent_ones.html">Future Promise: The Absent Ones</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/37_future_promise_the_light_still_burns.html">Future Promise: The Light Still Burns</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/special_charlie_kirks_bitcoin_journey.html">Special: Charlie Kirk&#x27;s Bitcoin Journey</a></li>
+          </ol>
+          <h2>中文目录 (39 章)</h2>
+          <ol>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/00_%E5%BC%95%E5%AD%90%EF%BC%9A%E4%B8%80%E6%9D%9F%E7%85%A7%E8%BF%9B%E7%8E%B0%E5%AE%9E%E7%9A%84%E7%90%86%E6%83%B3%E4%B9%8B%E5%85%89.html">引子：一束照进现实的理想之光</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/01_%E5%88%9B%E4%B8%96%E7%BA%AA%EF%BC%9A%E9%A2%84%E8%A8%80%E4%B8%8E%E5%A4%B1%E8%B4%A5.html">创世纪：预言与失败</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/02_%E5%88%9B%E4%B8%96%E7%BA%AA%EF%BC%9A%E5%AF%86%E7%A0%81%E6%9C%8B%E5%85%8B%E7%9A%84%E6%8A%80%E6%9C%AF%E6%8B%BC%E5%9B%BE.html">创世纪：密码朋克的技术拼图</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/03_%E5%88%9B%E4%B8%96%E7%BA%AA%EF%BC%9A%E5%8D%B1%E6%9C%BA%E4%B8%8E%E5%88%9B%E4%B8%96.html">创世纪：危机与创世</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/04_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E7%AC%AC%E4%B8%80%E4%B8%AA%E4%BF%A1%E5%BE%92.html">初出茅庐：第一个信徒</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/05_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E7%A4%BE%E5%8C%BA%E4%B8%8E%E5%B7%A5%E5%85%B7.html">初出茅庐：社区与工具</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/06_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E4%BB%B7%E5%80%BC%E5%8F%91%E7%8E%B0.html">初出茅庐：价值发现</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/07_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E7%AC%AC%E4%B8%80%E6%AC%A1%E5%8D%B1%E6%9C%BA%E4%B8%8E%E4%BF%AE%E5%A4%8D.html">初出茅庐：第一次危机与修复</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/08_%E5%88%9D%E5%87%BA%E8%8C%85%E5%BA%90%EF%BC%9A%E4%B8%AD%E6%9C%AC%E8%81%AA%E7%9A%84%E7%A5%9E%E7%A7%98%E9%80%80%E5%9C%BA.html">初出茅庐：中本聪的神秘退场</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/09_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%90%86%E6%83%B3%E4%B8%8E%E7%8E%B0%E5%AE%9E%E7%9A%84%E7%AC%AC%E4%B8%80%E6%AC%A1%E7%A2%B0%E6%92%9E.html">风起云涌：理想与现实的第一次碰撞</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/10_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9AMt.Gox%E5%B8%9D%E5%9B%BD%E7%9A%84%E5%B4%9B%E8%B5%B7.html">风起云涌：Mt.Gox帝国的崛起</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/11_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%AC%AC%E4%B8%80%E6%AC%A1%E6%B3%A1%E6%B2%AB.html">风起云涌：第一次泡沫</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/12_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%AE%97%E5%8A%9B%E9%9D%A9%E5%91%BD.html">风起云涌：算力革命</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/13_%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C%EF%BC%9A%E7%94%9F%E6%80%81%E8%90%8C%E8%8A%BD.html">风起云涌：生态萌芽</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/14_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E5%A1%9E%E6%B5%A6%E8%B7%AF%E6%96%AF%E6%97%B6%E5%88%BB.html">暗潮汹涌：塞浦路斯时刻</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/15_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E5%8D%8E%E7%9B%9B%E9%A1%BF%E7%9A%84%E5%AE%A1%E8%A7%86.html">暗潮汹涌：华盛顿的审视</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/16_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E4%B8%AD%E5%9B%BD%E6%94%BF%E7%AD%96%E8%BF%87%E5%B1%B1%E8%BD%A6.html">暗潮汹涌：中国政策过山车</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/17_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9AMt.Gox%E7%9A%84%E8%A6%86%E7%81%AD.html">暗潮汹涌：Mt.Gox的覆灭</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/18_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E5%85%A8%E7%90%83%E7%9B%91%E7%AE%A1%E5%88%86%E5%8C%96.html">暗潮汹涌：全球监管分化</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/19_%E6%9A%97%E6%BD%AE%E6%B1%B9%E6%B6%8C%EF%BC%9A%E6%89%A9%E5%AE%B9%E4%BA%89%E8%AE%AE%E8%90%8C%E8%8A%BD.html">暗潮汹涌：扩容争议萌芽</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/20_%E5%86%85%E6%88%98%E4%B8%8E%E7%8B%AC%E7%AB%8B%EF%BC%9A%E6%89%A9%E5%AE%B9%E6%88%98%E4%BA%89%E7%99%BD%E7%83%AD%E5%8C%96.html">内战与独立：扩容战争白热化</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/21_%E5%86%85%E6%88%98%E4%B8%8E%E7%8B%AC%E7%AB%8B%EF%BC%9A%E6%AF%94%E7%89%B9%E5%B8%81%E7%8B%AC%E7%AB%8B%E6%97%A5.html">内战与独立：比特币独立日</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/22_%E5%86%85%E6%88%98%E4%B8%8E%E7%8B%AC%E7%AB%8B%EF%BC%9A%E4%BB%B7%E6%A0%BC%E7%8B%82%E6%AC%A2%E4%B8%8E%E6%8A%95%E6%9C%BA%E6%B3%A1%E6%B2%AB.html">内战与独立：价格狂欢与投机泡沫</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/23_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E6%9C%BA%E6%9E%84%E8%A7%89%E9%86%92%E7%9A%84%E5%BC%80%E7%AB%AF.html">西装革命：机构觉醒的开端</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/24_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E6%96%B0%E5%86%A0%E7%96%AB%E6%83%85%E4%B8%8B%E7%9A%84%E9%81%BF%E9%99%A9%E8%BD%AC%E5%90%91.html">西装革命：新冠疫情下的避险转向</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/25_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E6%9C%BA%E6%9E%84%E5%85%A5%E5%9C%BA%E9%87%8C%E7%A8%8B%E7%A2%91.html">西装革命：机构入场里程碑</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/26_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E7%9F%BF%E4%B8%9A%E5%A4%A7%E8%BF%81%E5%BE%99.html">西装革命：矿业大迁徙</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/27_%E8%A5%BF%E8%A3%85%E9%9D%A9%E5%91%BD%EF%BC%9A%E9%97%AA%E7%94%B5%E9%99%8D%E4%B8%B4.html">西装革命：闪电降临</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/28_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E8%90%A8%E5%B0%94%E7%93%A6%E5%A4%9A%E5%85%88%E9%A9%B1.html">未来可期：萨尔瓦多先驱</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/29_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%9C%B0%E7%BC%98%E6%94%BF%E6%B2%BB%E6%96%B0%E5%8F%98%E9%87%8F.html">未来可期：地缘政治新变量</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/30_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%9A%E7%B1%B3%E8%AF%BA%E5%B4%A9%E5%A1%8C.html">未来可期：多米诺崩塌</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/31_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E4%BF%A1%E4%BB%BB%E5%86%8D%E6%AC%A1%E7%A0%B4%E7%A2%8E.html">未来可期：信任再次破碎</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/32_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E9%93%AD%E6%96%87%E9%A3%8E%E6%9A%B4.html">未来可期：铭文风暴</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/33_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9AETF%E5%8E%86%E5%8F%B2%E6%80%A7%E7%AA%81%E7%A0%B4.html">未来可期：ETF历史性突破</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/34_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%A4%A7%E9%80%89%E4%B8%8E%E6%88%98%E7%95%A5%E5%82%A8%E5%A4%87.html">未来可期：大选与战略储备</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/35_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%8D%81%E4%B8%87%E7%BE%8E%E5%85%83%E7%AA%81%E7%A0%B4.html">未来可期：十万美元突破</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/36_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E7%BC%BA%E5%B8%AD%E7%9A%84%E4%BA%BA.html">未来可期：缺席的人</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/37_%E6%9C%AA%E6%9D%A5%E5%8F%AF%E6%9C%9F%EF%BC%9A%E5%85%89%E6%9C%AA%E7%86%84%E7%81%AD.html">未来可期：光未熄灭</a></li>
+            <li><a href="https://beihaili.github.io/Stories-about-Bitcoin/zh/%E7%89%B9%E5%88%AB%E7%AF%87%EF%BC%9A%E6%9F%A5%E7%90%86%C2%B7%E6%9F%AF%E5%85%8B%E7%9A%84%E6%AF%94%E7%89%B9%E5%B8%81%E4%B9%8B%E8%B7%AF.html">特别篇：查理·柯克的比特币之路</a></li>
+          </ol>
+        </section>
+      </main>
+      <!-- END:STATIC_GEO_FALLBACK -->
+    </div>
     <script type="module" src="/src/main.jsx"></script>
 
     <!-- GoatCounter Analytics (privacy-friendly, no cookies, open source) -->

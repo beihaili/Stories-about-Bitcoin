@@ -26,6 +26,14 @@
     <priority>0.9</priority>
   </url>
 
+  <!-- Primary-Source Historic Transactions Citation Table -->
+  <url>
+    <loc>https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html</loc>
+    <lastmod>2026-12-26</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
   <!-- Chinese Chapters -->
   <url>
     <loc>https://beihaili.github.io/Stories-about-Bitcoin/zh/00_%E5%BC%95%E5%AD%90%EF%BC%9A%E4%B8%80%E6%9D%9F%E7%85%A7%E8%BF%9B%E7%8E%B0%E5%AE%9E%E7%9A%84%E7%90%86%E6%83%B3%E4%B9%8B%E5%85%89.html</loc>

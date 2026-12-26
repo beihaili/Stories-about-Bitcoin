@@ -6,10 +6,10 @@ Checked date (UTC): 2026-12-26. Dataset license: [CC BY 4.0](https://creativecom
 
 ## Primary-Source Datasets
 
-- [Frictionless Data Package (`datapackage.json`)](https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json): 3 resources (JSON, CSV, HTML), 10129 bytes, SHA-256 `fd7c3a946b764d068c27438529585444f512849a53035b06e8bdb43f6e8dfe92`, SPDX `CC-BY-4.0`
+- [Frictionless Data Package (`datapackage.json`)](https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json): 3 resources (JSON, CSV, HTML), 11034 bytes, SHA-256 `93957bdefae1591b69eb76268e8ed51905fa6816ae3071299068276272c36221`, SPDX `CC-BY-4.0`
 - [Verified Historic Bitcoin Transactions (JSON)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json): 7 rows, 15840 bytes, SHA-256 `3fba3db8329887c9b2d0065accbf65dc70b69d549f56ed49a1afff4df3770c4d`
 - [Verified Historic Bitcoin Transactions (CSV, RFC 4180)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv): 7 rows, 7646 bytes, SHA-256 `fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa`
-- [Static Zero-JS HTML Citation Table](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html): 7 rows, 18039 bytes, SHA-256 `fa0d77c15fa9f17b9905ad6d3b4b3df2dd957bb45b887352a31cedab6ed1a464` — Full HTML table readable with JavaScript disabled, with checksums and methodology
+- [Static Zero-JS HTML Citation Table](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html): 7 rows, 18343 bytes, SHA-256 `cee17e8328ceb9e65641407f87c541285a55d60341a822034453113d029281bc` — Full HTML table readable with JavaScript disabled, with checksums and methodology
 - [Interactive Byte Decoder Lab](https://beihaili.github.io/Stories-about-Bitcoin/#artifact-lab): Browser-side SHA-256d verifier and byte-range inspector for all 7 canonical artifacts
 
 ## Methodology & Scope

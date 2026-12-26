@@ -297,7 +297,7 @@ describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => 
     expect(datapackage.$schema).toBe('https://datapackage.org/profiles/2.0/datapackage.json');
     expect(datapackage.profile).toBe('data-package');
     expect(datapackage.name).toBe('stories-about-bitcoin-historic-txs');
-    expect(datapackage.license).toBe('CC-BY-4.0');
+    expect(datapackage).not.toHaveProperty('license');
     expect(datapackage.checked_date_utc).toBe('2026-12-26');
     expect(datapackage.row_count).toBe(CANONICAL_ARTIFACTS.length);
     expect(datapackage.licenses).toEqual([
@@ -324,10 +324,16 @@ describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => 
       expect(res.bytes).toBe(expected.buf.length);
       expect(res.hash).toBe(`sha256:${sha256Hex(expected.buf)}`);
       expect(res.row_count).toBe(CANONICAL_ARTIFACTS.length);
-      expect(res.license).toBe('CC-BY-4.0');
+      expect(res).not.toHaveProperty('license');
+      expect(res.licenses).toEqual(datapackage.licenses);
       expect(res.checked_date_utc).toBe('2026-12-26');
       expect(res.url).toBe(`https://beihaili.github.io/Stories-about-Bitcoin/data/${expected.path}`);
     }
+
+    const csvRes = datapackage.resources.find((r) => r.path === 'bitcoin-historic-txs.csv');
+    expect(csvRes.description).toContain('CWE-1236');
+    expect(csvRes.description).toContain('single quote');
+    expect(csvRes.description).toContain('NUL bytes');
   });
 
   it('declares a Frictionless Table Schema for CSV covering all 34 columns and validating every row', () => {
@@ -412,6 +418,32 @@ describe('Primary-source historic Bitcoin transactions GEO dataset pack', () => 
       const res = parseBitcoinTransactionHex(raw);
       expect(res.ok).toBe(false);
       expect(res.errorCode).toBe('INVALID_NULL_PREVOUT');
+    }
+  });
+
+  it('rejects Astra W3-44 A-1 zero-input and zero-output transactions in txByteDecoder.js', () => {
+    // Exact Astra W3-44 A-1 zero-input hex PoC: 01000000 00 01 0000000000000000 00 00000000
+    const astraA1Poc = '01000000' + '00' + '01' + '0000000000000000' + '00' + '00000000';
+    const segwitZeroVin = '01000000' + '0001' + '00' + '01' + '0000000000000000' + '00' + '00000000';
+    const legacyZeroVinTwoOut =
+      '01000000' + '00' + '02' + '0000000000000000' + '00' + '0000000000000000' + '00' + '00000000';
+    const legacyZeroVinZeroOut = '01000000' + '00' + '00' + '00000000' + '0000';
+
+    expect(parseBitcoinTransactionHex(astraA1Poc)).toMatchObject({ ok: false, errorCode: 'INVALID_VIN_COUNT' });
+    expect(parseBitcoinTransactionHex(segwitZeroVin)).toMatchObject({ ok: false, errorCode: 'INVALID_VIN_COUNT' });
+    expect(parseBitcoinTransactionHex(legacyZeroVinTwoOut)).toMatchObject({ ok: false, errorCode: 'INVALID_SEGWIT_FLAG' });
+    expect(parseBitcoinTransactionHex(legacyZeroVinZeroOut)).toMatchObject({ ok: false, errorCode: 'INVALID_SEGWIT_FLAG' });
+
+    // Bitcoin consensus non-empty vout: reject vout_count == 0 (legacy, coinbase, SegWit)
+    const legacyZeroVout =
+      '01000000' + '01' + '11'.repeat(32) + '00000000' + '0151' + 'ffffffff' + '00' + '00000000';
+    const coinbaseZeroVout =
+      '01000000' + '01' + '00'.repeat(32) + 'ffffffff' + '02ffff' + 'ffffffff' + '00' + '00000000';
+    const segwitZeroVout =
+      '01000000' + '0001' + '01' + '11'.repeat(32) + '00000000' + '00' + 'ffffffff' + '00' + '0101aa' + '00000000';
+
+    for (const raw of [legacyZeroVout, coinbaseZeroVout, segwitZeroVout]) {
+      expect(parseBitcoinTransactionHex(raw)).toMatchObject({ ok: false, errorCode: 'INVALID_VOUT_COUNT' });
     }
   });
 });

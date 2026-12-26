@@ -485,6 +485,16 @@ describe('txByteDecoder — SHA-256d, 7 Classic Mainnet Artifacts, and Malformed
       expect(parseBitcoinTransactionHex(mkCoinbase('02', '5151')).ok).toBe(true);
       expect(parseBitcoinTransactionHex(mkCoinbase('64', '51'.repeat(100))).ok).toBe(true);
 
+      // 4b. Consensus non-empty vin and vout (Astra W3-44 A-1 zero-input PoC & zero-output txs)
+      const astraA1ZeroVin = ['01000000', '00', '01', '0000000000000000', '00', '00000000'].join('');
+      const segwitZeroVin = ['01000000', '0001', '00', '01', '0000000000000000', '00', '00000000'].join('');
+      const legacyZeroVout = ['01000000', '01', '11'.repeat(32), '00000000', '01', '51', 'ffffffff', '00', '00000000'].join('');
+      const coinbaseZeroVout = ['01000000', '01', '00'.repeat(32), 'ffffffff', '02', 'ffff', 'ffffffff', '00', '00000000'].join('');
+      expect(parseBitcoinTransactionHex(astraA1ZeroVin)).toMatchObject({ ok: false, errorCode: 'INVALID_VIN_COUNT' });
+      expect(parseBitcoinTransactionHex(segwitZeroVin)).toMatchObject({ ok: false, errorCode: 'INVALID_VIN_COUNT' });
+      expect(parseBitcoinTransactionHex(legacyZeroVout)).toMatchObject({ ok: false, errorCode: 'INVALID_VOUT_COUNT' });
+      expect(parseBitcoinTransactionHex(coinbaseZeroVout)).toMatchObject({ ok: false, errorCode: 'INVALID_VOUT_COUNT' });
+
       // 5. Runes LEB128 exact u128::MAX boundary, >128-bit overflow rejection, truncated odd field, divisibility > 38
       const maxU128Leb = 'ff'.repeat(18) + '03';
       const maxPremineScript = `6a5d1406${maxU128Leb}`; // Tag 6 (premine) = 2^128 - 1

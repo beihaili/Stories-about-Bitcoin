@@ -632,6 +632,91 @@ class HistoricTxDatasetTests(unittest.TestCase):
         self.assertTrue(segwit_cb["is_segwit"])
         self.assertEqual(segwit_cb["input_count"], 1)
 
+    def test_astra_w3_44_a1_rejects_zero_input_and_zero_output_transactions(self) -> None:
+        # Exact Astra W3-44 A-1 zero-input hex PoC (01000000 00 01 0000000000000000 00 00000000)
+        astra_a1_poc = (
+            "01000000"
+            "00"
+            "01"
+            "0000000000000000"
+            "00"
+            "00000000"
+        )
+        # Explicit SegWit zero-input transaction
+        segwit_zero_vin = (
+            "01000000"
+            "0001"
+            "00"
+            "01"
+            "0000000000000000"
+            "00"
+            "00000000"
+        )
+        # Legacy zero-input with vout_count=2 (triggers invalid SegWit flag 0x02 at offset 4..5)
+        legacy_zero_vin_two_out = (
+            "01000000"
+            "00"
+            "02"
+            + "0000000000000000" + "00"
+            + "0000000000000000" + "00"
+            + "00000000"
+        )
+        # Legacy zero-input with vout_count=0 (triggers invalid SegWit flag 0x00 at offset 4..5)
+        legacy_zero_vin_zero_out = "01000000" "00" "00" "00000000"
+        # Truncated version + vin_count=0 (bypasses 2-byte SegWit marker check)
+        truncated_zero_vin = "01000000" "00"
+
+        for label, raw, expected_substr in (
+            ("astra_a1_poc", astra_a1_poc, "vin_count"),
+            ("segwit_zero_vin", segwit_zero_vin, "vin_count"),
+            ("legacy_zero_vin_two_out", legacy_zero_vin_two_out, "SegWit flag"),
+            ("legacy_zero_vin_zero_out", legacy_zero_vin_zero_out, "SegWit flag"),
+            ("truncated_zero_vin", truncated_zero_vin, "vin_count"),
+        ):
+            for height in (None, 0, 840_000):
+                with self.assertRaises(
+                    mod.WireDecodeError,
+                    msg=f"Unexpectedly accepted zero-input {label} (height={height})",
+                ) as ctx:
+                    mod.decode_raw_transaction(raw, block_height=height)
+                self.assertIn(expected_substr, str(ctx.exception))
+
+        # Bitcoin consensus non-empty vout: reject vout_count == 0 (legacy, coinbase, SegWit)
+        legacy_zero_vout = (
+            "01000000"
+            "01"
+            + "11" * 32 + "00000000" + "0151" + "ffffffff"
+            + "00"
+            + "00000000"
+        )
+        coinbase_zero_vout = (
+            "01000000"
+            "01"
+            + "00" * 32 + "ffffffff" + "02ffff" + "ffffffff"
+            + "00"
+            + "00000000"
+        )
+        segwit_zero_vout = (
+            "01000000"
+            "0001"
+            "01"
+            + "11" * 32 + "00000000" + "00" + "ffffffff"
+            + "00"
+            + "0101aa"
+            + "00000000"
+        )
+        for label, raw in (
+            ("legacy_zero_vout", legacy_zero_vout),
+            ("coinbase_zero_vout", coinbase_zero_vout),
+            ("segwit_zero_vout", segwit_zero_vout),
+        ):
+            with self.assertRaises(
+                mod.WireDecodeError,
+                msg=f"Unexpectedly accepted zero-output {label}",
+            ) as ctx:
+                mod.decode_raw_transaction(raw)
+            self.assertIn("vout_count", str(ctx.exception))
+
     def test_datapackage_json_matches_frictionless_spec_and_disk_digests(self) -> None:
         dp_path = PUBLIC_DIR / "data" / "datapackage.json"
         self.assertTrue(dp_path.is_file(), "Missing new-website/public/data/datapackage.json")
@@ -642,11 +727,19 @@ class HistoricTxDatasetTests(unittest.TestCase):
         self.assertEqual(dp["name"], mod.DATASET_ID)
         self.assertEqual(dp["id"], mod.DATASET_URL_DATAPACKAGE)
         self.assertEqual(dp["version"], mod.SCHEMA_VERSION)
-        self.assertEqual(dp["license"], "CC-BY-4.0")
+        self.assertNotIn("license", dp)
         self.assertEqual(dp["checked_date_utc"], "2026-12-26")
         self.assertEqual(dp["row_count"], 7)
-        self.assertEqual(dp["licenses"][0]["name"], "CC-BY-4.0")
-        self.assertEqual(dp["licenses"][0]["path"], mod.LICENSE_URL)
+        self.assertEqual(
+            dp["licenses"],
+            [
+                {
+                    "name": "CC-BY-4.0",
+                    "title": mod.LICENSE_FULL_TITLE,
+                    "path": mod.LICENSE_URL,
+                }
+            ],
+        )
 
         resources = dp["resources"]
         self.assertEqual(len(resources), 3)
@@ -667,9 +760,20 @@ class HistoricTxDatasetTests(unittest.TestCase):
             self.assertEqual(res["bytes"], len(disk_bytes))
             self.assertEqual(res["hash"], f"sha256:{disk_sha256}")
             self.assertEqual(res["row_count"], 7)
-            self.assertEqual(res["license"], "CC-BY-4.0")
+            self.assertNotIn("license", res)
+            self.assertEqual(res["licenses"], dp["licenses"])
             self.assertEqual(res["checked_date_utc"], "2026-12-26")
             self.assertEqual(mod.validate_https_url(res["url"]), res["url"])
+
+        # Astra W3-44 A-2: CSV description explicitly documents CWE-1236 transformation rule
+        csv_res = next(r for r in resources if r["path"] == "bitcoin-historic-txs.csv")
+        self.assertIn("CWE-1236", csv_res["description"])
+        self.assertIn("single quote", csv_res["description"])
+        self.assertIn("NUL bytes", csv_res["description"])
+
+    def test_index_html_static_geo_fallback_matches_generator(self) -> None:
+        ok, msg = mod.sync_index_html_fallback(check_only=True)
+        self.assertTrue(ok, msg=msg)
 
     def test_datapackage_csv_table_schema_matches_columns_and_validates_all_rows(self) -> None:
         dp = json.loads((PUBLIC_DIR / "data" / "datapackage.json").read_text("utf-8"))

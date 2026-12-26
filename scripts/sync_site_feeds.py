@@ -279,6 +279,14 @@ def build_sitemap_xml(chapters: list[dict]) -> str:
         "    <priority>0.9</priority>",
         "  </url>",
         "",
+        "  <!-- Primary-Source Historic Transactions Citation Table -->",
+        "  <url>",
+        f"    <loc>{SITE_URL}/data/bitcoin-historic-txs.html</loc>",
+        "    <lastmod>2026-12-26</lastmod>",
+        "    <changefreq>monthly</changefreq>",
+        "    <priority>0.8</priority>",
+        "  </url>",
+        "",
         "  <!-- Chinese Chapters -->",
     ]
 
@@ -320,7 +328,7 @@ def main():
     (PUBLIC_DIR / "sitemap.xml").write_text(sitemap_xml, encoding="utf-8")
     print(
         f"Synced feed.xml ({len(chapters)} zh items), "
-        f"feed-en.xml ({len(chapters)} en items), and sitemap.xml ({len(chapters) * 2 + 3} URLs)"
+        f"feed-en.xml ({len(chapters)} en items), and sitemap.xml ({len(chapters) * 2 + 4} URLs)"
     )
 
 
