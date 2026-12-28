@@ -15,7 +15,8 @@ const BTC_ADDRESS = 'bc1qjt7uhztd2pumpx6p5w0sl8jxfzmxp3nyahysmcqklqfkecqftuysu73
 const LIGHTNING_ADDRESS = 'latebrook396888@getalby.com';
 const NOSTR_NPUB = 'npub1xk5up2m7egnktyulkwrj5wfyts2gmk3vur95qchwzvvnr9jkkgaqqvxa5t';
 
-const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
+const Footer = ({ lang: rawLang = 'zh', nextChapter = null, onResumeRead }) => {
+  const lang = rawLang === 'en' ? 'en' : 'zh';
   const [activeQR, setActiveQR] = useState(null); // null | 'ln' | 'btc'
   const [copied, setCopied] = useState(null); // null | 'btc' | 'ln'
   const copyTimerRef = useRef(null);
@@ -33,6 +34,7 @@ const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
       downloadEbook: '下载电子书',
       quickLinks: '快速导航',
       timeline: '时间线',
+      lab: '字节实验室',
       figures: '关键人物',
       chapters: '章节目录',
       connect: '关注我们',
@@ -56,6 +58,7 @@ const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
       downloadEbook: 'Download Ebook',
       quickLinks: 'Quick Links',
       timeline: 'Timeline',
+      lab: 'Byte Lab',
       figures: 'Key Figures',
       chapters: 'Chapters',
       connect: 'Connect',
@@ -149,6 +152,15 @@ const Footer = ({ lang = 'zh', nextChapter = null, onResumeRead }) => {
                   className="text-sm opacity-85 hover:opacity-100 hover:text-bitcoin-orange transition-all focus-ring rounded"
                 >
                   {t.timeline}
+                </button>
+              </li>
+              <li>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection('artifact-lab')}
+                  className="text-sm opacity-85 hover:opacity-100 hover:text-bitcoin-orange transition-all focus-ring rounded"
+                >
+                  {t.lab}
                 </button>
               </li>
               <li>

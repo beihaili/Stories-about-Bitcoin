@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Stories about Bitcoin — Verified Historic Mainnet Transactions — Primary-Source Dataset</title>
+    <meta name="description" content="Machine-readable dataset of cryptographically verified Bitcoin mainnet historic transactions derived directly from untruncated raw wire hex." />
+    <link rel="canonical" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html" />
+    <link rel="alternate" type="application/json" title="Historic Bitcoin Transactions (JSON)" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json" />
+    <link rel="alternate" type="text/csv" title="Historic Bitcoin Transactions (CSV)" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv" />
+    <link rel="alternate" type="application/json" title="Frictionless Data Package (datapackage.json)" href="https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json" />
+    <link rel="alternate" type="text/markdown" title="llms.txt agent index" href="https://beihaili.github.io/Stories-about-Bitcoin/llms.txt" />
+    <style>
+      :root { color-scheme: light dark; --bg: #fffbf0; --surface: #ffffff; --ink: #2b1d0e; --muted: #6e5840; --border: #e2d4be; --accent: #c96a04; --code-bg: #f6efe2; }
+      @media (prefers-color-scheme: dark) {
+        :root { --bg: #0f172a; --surface: #1e293b; --ink: #f8fafc; --muted: #94a3b8; --border: #334155; --accent: #f59e0b; --code-bg: #0b1220; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; padding: 24px 16px 48px; }
+      main { max-width: 1280px; margin: 0 auto; }
+      h1 { font-size: 1.75rem; margin: 0 0 8px; line-height: 1.25; }
+      h2 { font-size: 1.15rem; margin: 28px 0 8px; }
+      p, li { max-width: 82ch; }
+      a { color: var(--accent); text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; background: var(--code-bg); padding: 1px 4px; border-radius: 4px; word-break: break-all; }
+      .meta { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin: 16px 0 20px; }
+      .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+      .pill { display: inline-block; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--code-bg); font-weight: 600; font-size: 0.875rem; }
+      .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+      table { width: 100%; border-collapse: collapse; min-width: 980px; font-size: 0.875rem; }
+      th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+      th { background: var(--code-bg); font-weight: 700; white-space: nowrap; }
+      tbody tr:last-child td { border-bottom: none; }
+      .num { text-align: right; white-space: nowrap; }
+      .sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; }
+      .mono-col { max-width: 310px; }
+      footer { margin-top: 28px; font-size: 0.85rem; color: var(--muted); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Stories about Bitcoin — Verified Historic Mainnet Transactions</h1>
+      <p>Static, zero-JavaScript citation table of <strong>7 cryptographically verified Bitcoin mainnet transactions</strong> (2009-01-03 to 2024-04-20), totaling <code>25,261</code> raw bytes, <code>137</code> inputs, <code>13</code> outputs, and <code>1011799170432</code> output satoshis (10117.99170432 BTC). Last verified (UTC): <code>2026-12-26</code>.</p>
+      <section class="meta" aria-label="Methodology and downloads">
+        <h2>Methodology, Scope &amp; Downloads</h2>
+        <p>Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js. Pure-Python wire parsing and byte-for-byte output verification run in scripts/export_historic_txs.py --check; independent JS/Node cross-verification against new-website/src/utils/txByteDecoder.js and node:crypto runs separately in new-website/src/data/__tests__/historicTxDataset.test.js (Vitest). BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4). Wire bounds enforce single-tx MAX_MONEY (0..21,000,000 BTC per output and per-tx output sum), BIP-141 coinbase 32-byte witness reserved value, and BIP-34 coinbase height push when block_height &gt;= 227836 is supplied; without full-block UTXO inputs, standalone wire parsing cannot prove fee totals or chain-level money supply.</p>
+        <p><strong>Timestamp note:</strong> Raw Bitcoin wire transactions do not contain block-header timestamps. date_utc holds the canonical UTC calendar date (YYYY-MM-DD) from the source fixture, and checked_date_utc (2026-12-26) records when the dataset was cryptographically verified. Exact second-precision block timestamps are available via each row&#x27;s primary_source_url.</p>
+        <p><strong>What this dataset is not:</strong> This dataset excludes fiat price conversions, miner fee calculations and chain-level money-supply / non-inflation proofs (previous UTXO input values and full-block fee totals are not fetched), and any claims regarding Satoshi Nakamoto&#x27;s identity.</p>
+        <p><strong>License:</strong> Dataset <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (schema <code>1.0.0</code>); source fixture <code>new-website/src/data/canonicalArtifacts.js</code>.</p>
+        <div class="links">
+          <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json">Download JSON</a>
+          <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv">Download CSV (RFC 4180)</a>
+          <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json">Data Package (datapackage.json)</a>
+          <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/llms.txt">llms.txt Index</a>
+          <a class="pill" href="https://beihaili.github.io/Stories-about-Bitcoin/#artifact-lab">Interactive Byte Decoder Lab</a>
+          <a class="pill" href="https://github.com/beihaili/Stories-about-Bitcoin">Source Repository</a>
+        </div>
+      </section>
+      <h2>Verified Mainnet Transaction Table</h2>
+      <p>Every row below matches <code>bitcoin-historic-txs.json</code> and <code>bitcoin-historic-txs.csv</code> row-for-row (3 legacy, 4 SegWit, 1 coinbase). The CSV export applies CWE-1236 spreadsheet formula neutralization (prefixing leading <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, CR, or LF with <code>'</code>); because none of the current rows begin with a formula trigger, CSV and JSON values currently match verbatim.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Artifact</th>
+              <th>Date (UTC)</th>
+              <th>Block</th>
+              <th>Canonical TxID / Checksum</th>
+              <th>Size / Weight</th>
+              <th>In / Out</th>
+              <th>Total Output</th>
+              <th>Story Slug</th>
+              <th>Source</th>
+            </tr>
+          </thead>
+          <tbody>
+          <tr>
+            <td><strong>1</strong></td>
+            <td><div><strong>Genesis Block Coinbase Transaction</strong></div><div class="sub"><code>genesis-coinbase</code> · Genesis Coinbase</div></td>
+            <td><code>2009-01-03</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#0</code><div class="sub"><code>000000000019d668…</code></div></td>
+            <td class="mono-col"><code>4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b</code><div class="sub">wTxID = TxID (legacy)</div><div class="sub">SHA-256(raw): <code>27362e66e032c731…</code></div></td>
+            <td class="num"><code>204</code> B<div class="sub">816 WU · 204 vB</div></td>
+            <td class="num"><code>1</code> / <code>1</code></td>
+            <td class="num"><code>5000000000</code> sats<div class="sub">50.00000000 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html"><code>03_genesis_crisis_and_creation</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=genesis-coinbase#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>2</strong></td>
+            <td><div><strong>Block #170: Satoshi Sends 10 BTC to Hal Finney</strong></div><div class="sub"><code>block-170-hal-finney</code> · First P2P Tx</div></td>
+            <td><code>2009-01-12</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#170</code><div class="sub"><code>00000000d1145790…</code></div></td>
+            <td class="mono-col"><code>f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16</code><div class="sub">wTxID = TxID (legacy)</div><div class="sub">SHA-256(raw): <code>240cf324ec3cf596…</code></div></td>
+            <td class="num"><code>275</code> B<div class="sub">1,100 WU · 275 vB</div></td>
+            <td class="num"><code>1</code> / <code>2</code></td>
+            <td class="num"><code>5000000000</code> sats<div class="sub">50.00000000 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html"><code>04_first_steps_the_first_believer</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=block-170-hal-finney#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>3</strong></td>
+            <td><div><strong>10,000 BTC Bitcoin Pizza Tx (Full 131-Input Raw Artifact)</strong></div><div class="sub"><code>pizza-10000-btc</code> · Pizza Day</div></td>
+            <td><code>2010-05-22</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#57,043</code><div class="sub"><code>00000000152340ca…</code></div></td>
+            <td class="mono-col"><code>a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d</code><div class="sub">wTxID = TxID (legacy)</div><div class="sub">SHA-256(raw): <code>12d2af01bdbba868…</code></div></td>
+            <td class="num"><code>23,620</code> B<div class="sub">94,480 WU · 23,620 vB</div></td>
+            <td class="num"><code>131</code> / <code>1</code></td>
+            <td class="num"><code>1000000000000</code> sats<div class="sub">10000.00000000 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html"><code>06_first_steps_value_discovery</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=pizza-10000-btc#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>4</strong></td>
+            <td><div><strong>SegWit Activation Block (#481,824) Witness Transaction</strong></div><div class="sub"><code>segwit-activation</code> · SegWit BIP141</div></td>
+            <td><code>2017-08-24</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#481,824</code><div class="sub"><code>0000000000000000…</code></div></td>
+            <td class="mono-col"><code>8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c</code><div class="sub">wTxID: <code>6117d821f97e3bebab845a8d2378817db4345d8a24012e3dc8f15100a37d5ded</code></div><div class="sub">SHA-256(raw): <code>c32607f6a85a4a5e…</code></div></td>
+            <td class="num"><code>302</code> B<div class="sub">878 WU · 220 vB</div></td>
+            <td class="num"><code>1</code> / <code>2</code></td>
+            <td class="num"><code>311000</code> sats<div class="sub">0.00311000 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html"><code>21_civil_war_bitcoin_independence_day</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=segwit-activation#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>5</strong></td>
+            <td><div><strong>Taproot Activation-Day Schnorr Key-Path Spend</strong></div><div class="sub"><code>taproot-schnorr</code> · Taproot BIP341</div></td>
+            <td><code>2021-11-14</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#709,635</code><div class="sub"><code>0000000000000000…</code></div></td>
+            <td class="mono-col"><code>33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036</code><div class="sub">wTxID: <code>af2fdc4c54270adfb2a65987a79ed2f0e771a779ea48bb0ef06095b48395f74d</code></div><div class="sub">SHA-256(raw): <code>ff617a61604619da…</code></div></td>
+            <td class="num"><code>220</code> B<div class="sub">676 WU · 169 vB</div></td>
+            <td class="num"><code>1</code> / <code>2</code></td>
+            <td class="num"><code>67230</code> sats<div class="sub">0.00067230 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html"><code>32_future_promise_the_inscription_storm</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=taproot-schnorr#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>6</strong></td>
+            <td><div><strong>Block #666,666 Iconic OP_RETURN On-Chain Message</strong></div><div class="sub"><code>op-return-666666</code> · OP_RETURN UTF-8</div></td>
+            <td><code>2021-01-18</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#666,666</code><div class="sub"><code>0000000000000000…</code></div></td>
+            <td class="mono-col"><code>057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99</code><div class="sub">wTxID: <code>2b063fa3c9d4a802d42ce6e9ba6dc898eb1b7e68fc890df12fd0ca3d04a1d285</code></div><div class="sub">SHA-256(raw): <code>3544c0a0567835b1…</code></div></td>
+            <td class="num"><code>310</code> B<div class="sub">910 WU · 228 vB</div></td>
+            <td class="num"><code>1</code> / <code>3</code></td>
+            <td class="num"><code>864200</code> sats<div class="sub">0.00864200 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html"><code>25_suit_revolution_the_institutional_entry_milestone</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=op-return-666666#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99">mempool.space</a></td>
+          </tr>
+          <tr>
+            <td><strong>7</strong></td>
+            <td><div><strong>4th Halving (#840,000) Rune #1 &amp; Ordinals Envelope</strong></div><div class="sub"><code>runes-ordinals-840000</code> · Runes &amp; Ordinals</div></td>
+            <td><code>2024-04-20</code><div class="sub">checked 2026-12-26</div></td>
+            <td><code>#840,000</code><div class="sub"><code>0000000000000000…</code></div></td>
+            <td class="mono-col"><code>2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e</code><div class="sub">wTxID: <code>792893117c46cb0befa0e405a1d0d8f8af6931efacae871151dbdc039c535fdd</code></div><div class="sub">SHA-256(raw): <code>ef36bf641f368946…</code></div></td>
+            <td class="num"><code>330</code> B<div class="sub">747 WU · 187 vB</div></td>
+            <td class="num"><code>1</code> / <code>2</code></td>
+            <td class="num"><code>1797928002</code> sats<div class="sub">17.97928002 BTC</div></td>
+            <td><a href="https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html"><code>32_future_promise_the_inscription_storm</code></a><div class="sub"><a href="https://beihaili.github.io/Stories-about-Bitcoin/?lang=en&amp;artifact=runes-ordinals-840000#artifact-lab">Byte Lab</a></div></td>
+            <td><a href="https://mempool.space/tx/2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e">mempool.space</a></td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+      <h2>File Checksums (SHA-256)</h2>
+      <ul>
+        <li><code>bitcoin-historic-txs.json</code>: <code>3fba3db8329887c9b2d0065accbf65dc70b69d549f56ed49a1afff4df3770c4d</code></li>
+        <li><code>bitcoin-historic-txs.csv</code>: <code>fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa</code></li>
+      </ul>
+      <footer>
+        Generated deterministically by <code>scripts/export_historic_txs.py</code> · Verified UTC date <code>2026-12-26</code> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      </footer>
+    </main>
+  </body>
+</html>

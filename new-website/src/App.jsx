@@ -15,6 +15,7 @@ import { getChapterById } from './data/chapters';
 import { getChapterLabel } from './utils/site';
 
 const Timeline = lazy(() => import('./components/home/Timeline'));
+const ArtifactDecoderLab = lazy(() => import('./components/home/ArtifactDecoderLab'));
 const FiguresGallery = lazy(() => import('./components/home/FiguresGallery'));
 const ChapterGrid = lazy(() => import('./components/home/ChapterGrid'));
 const GiscusComments = lazy(() => import('./components/common/GiscusComments'));
@@ -47,9 +48,26 @@ function getInitialLang() {
   return 'zh';
 }
 
+function getInitialLabArtifact() {
+  const params = new URLSearchParams(window.location.search);
+  const a = params.get('artifact');
+  const validIds = new Set([
+    'genesis-coinbase',
+    'block-170-hal-finney',
+    'pizza-10000-btc',
+    'segwit-activation',
+    'taproot-schnorr',
+    'op-return-666666',
+    'runes-ordinals-840000',
+  ]);
+  return a && validIds.has(a) ? a : 'genesis-coinbase';
+}
+
 function App() {
   const [lang, setLangState] = useState(getInitialLang);
   const [actionToast, setActionToast] = useState(null);
+  const [selectedLabArtifactId, setSelectedLabArtifactId] = useState(getInitialLabArtifact);
+  const [labInspectNonce, setLabInspectNonce] = useState(0);
   const { theme, toggleTheme } = useTheme();
 
   // We wire achievement check after reading progress updates (including cross-tab HonKit reads)
@@ -156,17 +174,29 @@ function App() {
   }, [resetProgress, resetAchievements, restoreProgress, restoreAchievements, lang]);
 
   const setLang = useCallback((newLang) => {
-    setLangState(newLang);
+    const safeLang = newLang === 'en' ? 'en' : 'zh';
+    setLangState(safeLang);
     try {
-      localStorage.setItem('lang', newLang);
+      localStorage.setItem('lang', safeLang);
     } catch {
       // Ignore storage errors
     }
 
     // Update URL param without reload
     const url = new URL(window.location);
-    url.searchParams.set('lang', newLang);
+    url.searchParams.set('lang', safeLang);
     window.history.replaceState({}, '', url);
+  }, []);
+
+  const handleInspectInLab = useCallback((artifactId) => {
+    if (artifactId) {
+      setSelectedLabArtifactId(artifactId);
+      setLabInspectNonce((n) => n + 1);
+    }
+    const el = document.getElementById('artifact-lab');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    }
   }, []);
 
   // Sync if URL changes externally (e.g. back/forward)
@@ -234,21 +264,40 @@ function App() {
         </section>
 
         {/* Timeline Section */}
-        <section id="timeline">
+        <section id="timeline" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
-            <Timeline lang={lang} onReadChapter={handleMarkAsRead} />
+            <Timeline
+              lang={lang}
+              setLang={setLang}
+              onReadChapter={handleMarkAsRead}
+              onInspectInLab={handleInspectInLab}
+            />
+          </Suspense>
+        </section>
+
+        {/* 7 Classic On-Chain Artifacts Byte-Level Decoder Lab */}
+        <section id="artifact-lab" className="scroll-mt-16 sm:scroll-mt-20">
+          <Suspense fallback={<LoadingSpinner />}>
+            <ArtifactDecoderLab
+              lang={lang}
+              setLang={setLang}
+              selectedArtifactId={selectedLabArtifactId}
+              inspectNonce={labInspectNonce}
+              onSelectArtifact={setSelectedLabArtifactId}
+              onReadChapter={handleMarkAsRead}
+            />
           </Suspense>
         </section>
 
         {/* Key Figures Gallery */}
-        <section id="figures">
+        <section id="figures" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <FiguresGallery lang={lang} onReadChapter={handleMarkAsRead} />
           </Suspense>
         </section>
 
         {/* Chapters Grid */}
-        <section id="chapters">
+        <section id="chapters" className="scroll-mt-16 sm:scroll-mt-20">
           <Suspense fallback={<LoadingSpinner />}>
             <ChapterGrid
               lang={lang}

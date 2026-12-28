@@ -1,0 +1,39 @@
+# Stories about Bitcoin
+
+> Open-source bilingual (ZH/EN) literary history of Bitcoin (1976-2025, 39 chapters) paired with 7 cryptographically verified Bitcoin mainnet raw transactions.
+
+Checked date (UTC): 2026-12-26. Dataset license: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (`CC-BY-4.0`). Book prose license: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Code license: MIT. Note: This file is a navigation index for coding agents, not a search-ranking claim.
+
+## Primary-Source Datasets
+
+- [Frictionless Data Package (`datapackage.json`)](https://beihaili.github.io/Stories-about-Bitcoin/data/datapackage.json): 3 resources (JSON, CSV, HTML), 11034 bytes, SHA-256 `93957bdefae1591b69eb76268e8ed51905fa6816ae3071299068276272c36221`, SPDX `CC-BY-4.0`
+- [Verified Historic Bitcoin Transactions (JSON)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.json): 7 rows, 15840 bytes, SHA-256 `3fba3db8329887c9b2d0065accbf65dc70b69d549f56ed49a1afff4df3770c4d`
+- [Verified Historic Bitcoin Transactions (CSV, RFC 4180)](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.csv): 7 rows, 7646 bytes, SHA-256 `fd4fda54717d6aef629ba666e89249523bc6410a9f8ccd6c3d18ff9fa1baedaa`
+- [Static Zero-JS HTML Citation Table](https://beihaili.github.io/Stories-about-Bitcoin/data/bitcoin-historic-txs.html): 7 rows, 18343 bytes, SHA-256 `cee17e8328ceb9e65641407f87c541285a55d60341a822034453113d029281bc` — Full HTML table readable with JavaScript disabled, with checksums and methodology
+- [Interactive Byte Decoder Lab](https://beihaili.github.io/Stories-about-Bitcoin/#artifact-lab): Browser-side SHA-256d verifier and byte-range inspector for all 7 canonical artifacts
+
+## Methodology & Scope
+
+- Source fixture: `new-website/src/data/canonicalArtifacts.js` (untruncated raw Bitcoin wire hex)
+- Generator/verifier: `scripts/export_historic_txs.py --check` (Every txid, wtxid, raw_hex_sha256, raw_byte_size, base_byte_size, weight_wu, vsize_vb, input_count, output_count, total_output_sats, locktime, version, is_coinbase, and is_segwit field is parsed and SHA-256d-verified directly from the untruncated Bitcoin wire rawHex in new-website/src/data/canonicalArtifacts.js. Pure-Python wire parsing and byte-for-byte output verification run in scripts/export_historic_txs.py --check; independent JS/Node cross-verification against new-website/src/utils/txByteDecoder.js and node:crypto runs separately in new-website/src/data/__tests__/historicTxDataset.test.js (Vitest). BIP-141 formulas: weight_wu = base_byte_size * 3 + raw_byte_size; vsize_vb = ceil(weight_wu / 4). Wire bounds enforce single-tx MAX_MONEY (0..21,000,000 BTC per output and per-tx output sum), BIP-141 coinbase 32-byte witness reserved value, and BIP-34 coinbase height push when block_height >= 227836 is supplied; without full-block UTXO inputs, standalone wire parsing cannot prove fee totals or chain-level money supply.)
+- Timestamp precision: Raw Bitcoin wire transactions do not contain block-header timestamps. date_utc holds the canonical UTC calendar date (YYYY-MM-DD) from the source fixture, and checked_date_utc (2026-12-26) records when the dataset was cryptographically verified. Exact second-precision block timestamps are available via each row's primary_source_url.
+- Exclusions: This dataset excludes fiat price conversions, miner fee calculations and chain-level money-supply / non-inflation proofs (previous UTXO input values and full-block fee totals are not fetched), and any claims regarding Satoshi Nakamoto's identity.
+
+## Verified Mainnet Transactions
+
+- #1 Genesis Block Coinbase Transaction (Block #0, 2009-01-03): `4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b` — 204 B, 1 in / 1 out, 5000000000 sats ([explorer](https://mempool.space/tx/4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/03_genesis_crisis_and_creation.html))
+- #2 Block #170: Satoshi Sends 10 BTC to Hal Finney (Block #170, 2009-01-12): `f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16` — 275 B, 1 in / 2 out, 5000000000 sats ([explorer](https://mempool.space/tx/f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/04_first_steps_the_first_believer.html))
+- #3 10,000 BTC Bitcoin Pizza Tx (Full 131-Input Raw Artifact) (Block #57043, 2010-05-22): `a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d` — 23620 B, 131 in / 1 out, 1000000000000 sats ([explorer](https://mempool.space/tx/a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/06_first_steps_value_discovery.html))
+- #4 SegWit Activation Block (#481,824) Witness Transaction (Block #481824, 2017-08-24): `8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c` — 302 B, 1 in / 2 out, 311000 sats ([explorer](https://mempool.space/tx/8f907925d2ebe48765103e6845c06f1f2bb77c6adc1cc002865865eb5cfd5c1c), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/21_civil_war_bitcoin_independence_day.html))
+- #5 Taproot Activation-Day Schnorr Key-Path Spend (Block #709635, 2021-11-14): `33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036` — 220 B, 1 in / 2 out, 67230 sats ([explorer](https://mempool.space/tx/33e794d097969002ee05d336686fc03c9e15a597c1b9827669460fac98799036), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html))
+- #6 Block #666,666 Iconic OP_RETURN On-Chain Message (Block #666666, 2021-01-18): `057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99` — 310 B, 1 in / 3 out, 864200 sats ([explorer](https://mempool.space/tx/057954bb28527ff9c7701c6fd2b7f770163718ded09745da56cc95e7606afe99), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/25_suit_revolution_the_institutional_entry_milestone.html))
+- #7 4th Halving (#840,000) Rune #1 & Ordinals Envelope (Block #840000, 2024-04-20): `2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e` — 330 B, 1 in / 2 out, 1797928002 sats ([explorer](https://mempool.space/tx/2bb85f4b004be6da54f766c17c1e855187327112c231ef2ff35ebad0ea67c69e), [story](https://beihaili.github.io/Stories-about-Bitcoin/en/32_future_promise_the_inscription_storm.html))
+
+## Book Editions & Feeds
+
+- [Chinese Edition (39 chapters)](https://beihaili.github.io/Stories-about-Bitcoin/zh/)
+- [English Edition (39 chapters)](https://beihaili.github.io/Stories-about-Bitcoin/en/)
+- [RSS Feed (ZH)](https://beihaili.github.io/Stories-about-Bitcoin/feed.xml)
+- [RSS Feed (EN)](https://beihaili.github.io/Stories-about-Bitcoin/feed-en.xml)
+- [Sitemap](https://beihaili.github.io/Stories-about-Bitcoin/sitemap.xml)
+- [GitHub Repository](https://github.com/beihaili/Stories-about-Bitcoin)

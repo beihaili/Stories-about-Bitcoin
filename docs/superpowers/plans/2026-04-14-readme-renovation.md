@@ -411,7 +411,7 @@ Expected: 显示 v3.0 release 信息和 6 个附件。
 ### Task 6: 更新父目录 CLAUDE.md
 
 **Files:**
-- Modify: `/Users/beihai/code/Bitcoin/bitcoinstory/CLAUDE.md`
+- Modify: `../CLAUDE.md`
 
 - [ ] **Step 1: 更新章节数描述**
 

@@ -96,7 +96,7 @@ def test_worktree_base_is_outside_repo():
 
 - [ ] **Step 3: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_config.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_config.py -v`
 Expected: FAIL (module not found)
 
 - [ ] **Step 4: Implement config.py**
@@ -145,7 +145,7 @@ def get_run_dir(run_date: date | None = None) -> Path:
 
 - [ ] **Step 5: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_config.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_config.py -v`
 Expected: 4 passed
 
 - [ ] **Step 6: Write conftest.py with shared fixtures**
@@ -324,7 +324,7 @@ def test_parse_score_json():
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_scanner.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_scanner.py -v`
 Expected: FAIL (ImportError)
 
 - [ ] **Step 3: Implement scanner.py**
@@ -635,7 +635,7 @@ def write_findings(code_findings: list[dict], content_findings: list[dict],
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_scanner.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_scanner.py -v`
 Expected: 4 passed
 
 - [ ] **Step 5: Commit**
@@ -742,7 +742,7 @@ def test_parse_task_plan(tmp_run_dir):
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_planner.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_planner.py -v`
 Expected: FAIL
 
 - [ ] **Step 3: Implement planner.py**
@@ -936,7 +936,7 @@ def update_task_status(plan_path: Path, round_num: int, new_status: str):
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_planner.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_planner.py -v`
 Expected: 4 passed
 
 - [ ] **Step 5: Commit**
@@ -1021,7 +1021,7 @@ def test_all_prompts_include_constraint():
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_prompts.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_prompts.py -v`
 Expected: FAIL
 
 - [ ] **Step 3: Implement prompts.py**
@@ -1167,7 +1167,7 @@ def _prompt_generic(task: dict, file_contents: dict[str, str]) -> str:
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_prompts.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_prompts.py -v`
 Expected: 4 passed
 
 - [ ] **Step 5: Commit**
@@ -1271,7 +1271,7 @@ def test_create_content_backup(tmp_path):
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_executor.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_executor.py -v`
 Expected: FAIL
 
 - [ ] **Step 3: Implement executor.py (worktree + utilities)**
@@ -1665,7 +1665,7 @@ def execute_round(task: dict, round_num: int, run_dir: Path) -> dict:
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_executor.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_executor.py -v`
 Expected: 5 passed
 
 - [ ] **Step 5: Commit**
@@ -1749,7 +1749,7 @@ def test_report_with_all_statuses(tmp_run_dir):
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_reporter.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_reporter.py -v`
 Expected: FAIL
 
 - [ ] **Step 3: Implement reporter.py**
@@ -1848,7 +1848,7 @@ def generate_report(results: list[dict], start_time: datetime,
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_reporter.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_reporter.py -v`
 Expected: 2 passed
 
 - [ ] **Step 5: Commit**
@@ -1913,7 +1913,7 @@ def test_check_prerequisites():
 
 - [ ] **Step 2: Run tests, verify they fail**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_main.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_main.py -v`
 Expected: FAIL
 
 - [ ] **Step 3: Implement __main__.py**
@@ -2142,12 +2142,12 @@ if __name__ == "__main__":
 
 - [ ] **Step 4: Run tests, verify they pass**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_main.py -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_main.py -v`
 Expected: 3 passed
 
 - [ ] **Step 5: Run full test suite**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/ -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/ -v`
 Expected: All tests pass (18+ tests)
 
 - [ ] **Step 6: Commit**
@@ -2200,12 +2200,12 @@ def test_dry_run_integration(tmp_path, monkeypatch):
 
 - [ ] **Step 2: Run integration test**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/test_main.py::test_dry_run_integration -v`
+Run: `cd . && python -m pytest scripts/overnight/tests/test_main.py::test_dry_run_integration -v`
 Expected: PASS
 
 - [ ] **Step 3: Manual dry run on real project**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m scripts.overnight --dry-run --rounds 5`
+Run: `cd . && python -m scripts.overnight --dry-run --rounds 5`
 Expected: Scans real project, produces findings.md and task_plan.md, exits before execution. Review the output files manually.
 
 - [ ] **Step 4: Commit**
@@ -2223,12 +2223,12 @@ This task is manual — no new code, just validation and cleanup.
 
 - [ ] **Step 1: Run full test suite**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m pytest scripts/overnight/tests/ -v --tb=short`
+Run: `cd . && python -m pytest scripts/overnight/tests/ -v --tb=short`
 Expected: All tests pass
 
 - [ ] **Step 2: Test real dry run**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m scripts.overnight --dry-run --rounds 3`
+Run: `cd . && python -m scripts.overnight --dry-run --rounds 3`
 Expected: Creates `scripts/overnight/runs/2026-04-08/` with findings.md, findings.json, task_plan.md, task_plan.json
 
 - [ ] **Step 3: Validate task_plan.md has correct structure**
@@ -2240,7 +2240,7 @@ Read `scripts/overnight/runs/2026-04-08/task_plan.md` and verify:
 
 - [ ] **Step 4: Test single real round (1 round only)**
 
-Run: `cd /Users/beihai/code/Bitcoin/bitcoinstory/Stories-about-Bitcoin && python -m scripts.overnight --rounds 1 --code-only`
+Run: `cd . && python -m scripts.overnight --rounds 1 --code-only`
 Expected: Executes 1 code improvement round, creates a PR (or reports failure), generates progress.md
 
 - [ ] **Step 5: Review and clean up test artifacts**
