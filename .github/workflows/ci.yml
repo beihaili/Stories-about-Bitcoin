@@ -25,8 +25,11 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Test content structure
-        run: python3 -m unittest discover -s scripts/tests -p 'test_*.py'
+      - name: Install Python test dependencies
+        run: python3 -m pip install --disable-pip-version-check --quiet pytest
+
+      - name: Test content structure & scripts
+        run: python3 -m pytest scripts/tests/ -q
 
       - name: Install dependencies
         run: npm ci
